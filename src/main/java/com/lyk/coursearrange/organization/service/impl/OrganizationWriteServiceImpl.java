@@ -68,27 +68,32 @@ public class OrganizationWriteServiceImpl implements OrganizationWriteService {
         return entity;
     }
 
+    /*
+     * 逻辑删除必须走 removeById：实体字段 deleted 标注了 @TableLogic，
+     * MyBatis-Plus 在 updateById / update 生成 SET 子句时会主动剔除逻辑删除列
+     * （UpdateById 调用 sqlSet(isWithLogicDelete(), ...)，getAllSqlSet 过滤 isLogicDelete），
+     * 所以「setDeleted(1) + updateById」会静默改不动 deleted，接口返回成功但整行仍在。
+     * removeById 才生成 UPDATE ... SET deleted=1 WHERE id=? AND deleted=0。
+     */
+
     @Override
     public void deleteCampus(Long id) {
         OrgCampus campus = getCampusOrThrow(id);
-        campus.setDeleted(1);
-        campusService.updateById(campus);
+        campusService.removeById(id);
         log.info("逻辑删除校区成功，campusCode={}, id={}", campus.getCampusCode(), campus.getId());
     }
 
     @Override
     public void deleteCollege(Long id) {
         OrgCollege college = getCollegeOrThrow(id);
-        college.setDeleted(1);
-        collegeService.updateById(college);
+        collegeService.removeById(id);
         log.info("逻辑删除学院成功，collegeCode={}, id={}", college.getCollegeCode(), college.getId());
     }
 
     @Override
     public void deleteStage(Long id) {
         OrgStage stage = getStageOrThrow(id);
-        stage.setDeleted(1);
-        stageService.updateById(stage);
+        stageService.removeById(id);
         log.info("逻辑删除学段成功，stageCode={}, id={}", stage.getStageCode(), stage.getId());
     }
 

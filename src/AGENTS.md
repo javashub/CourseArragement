@@ -18,6 +18,7 @@
 - Java 17 + Spring Boot 2.7.18；Lombok 只用于样板代码，实体不承载业务逻辑。
 - controller 只做入参校验与结果封装，业务规则落在 service / engine。
 - 逻辑删除字段 `deleted`（1 删除 / 0 正常）由 MyBatis-Plus 自动过滤，禁止手写 SQL 绕过。
+- 触发逻辑删除只能用 `removeById` / `remove`：实体字段标注 `@TableLogic` 后，`updateById` / `update` 生成 SET 时会主动剔除该列，`setDeleted(1)` 加 `updateById` 属于静默失效（接口报成功但整行仍在），禁止使用。
 - 分页入参复用 `common/model/PageQuery`（`pageNum` 默认 1，`pageSize` 默认 10、上限 100），返回复用 `common/api/PageResponse`；时间类型用 `LocalDateTime` / `LocalDate`，序列化格式由 `application-dev.yml` 统一配置。
 - 排课约束走系统配置与 `SchTask` 字段（时间片模板、教师/班级禁排、连堂上限、`priorityLevel`），禁止在 engine 内硬编码常量。
 - 染色体编码使用结构化对象，禁止回退到拼接字符串 + 定长切片解析。
