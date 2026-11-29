@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>A · 配置中心工作台</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .work { display: grid; grid-template-columns: 186px minmax(0, 1fr) 236px; gap: 12px; flex: 1; min-height: 0; }
+
+  /* 左侧配置域导航 */
+  .domains { display: flex; flex-direction: column; gap: 2px; padding: 8px; align-self: start; }
+  .domain {
+    display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+    padding: 8px 9px; border-radius: var(--radius-control);
+    color: var(--ink-2); font-size: 12.5px;
+  }
+  .domain svg { width: 14px; height: 14px; opacity: .6; }
+  .domain__state { color: var(--muted-3); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .domain.on { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
+  .domain.on svg { opacity: 1; }
+  .domain.on .domain__state { color: var(--brand); }
+  .domain.warn .domain__state { color: var(--warn); }
+  .domains__split { height: 1px; margin: 6px 4px; background: var(--line); }
+
+  /* 中间编辑区 */
+  .editor { display: flex; flex-direction: column; gap: 12px; min-width: 0; overflow: hidden; }
+  .toggles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .toggle {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--line); border-radius: var(--radius-control);
+    background: var(--surface);
+  }
+  .toggle__name { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+  .toggle__desc { margin-top: 3px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+  .toggle__meta { display: flex; align-items: center; gap: 5px; margin-top: 6px; }
+
+  .rhythm { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .rhythm .cell { padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-2); }
+  .rhythm .k { color: var(--muted); font-size: 11px; }
+  .rhythm .v { margin-top: 2px; font-size: 16px; font-weight: 600; }
+  .rhythm .v .u { color: var(--muted-3); font-size: 10.5px; font-weight: 400; }
+
+  /* 右侧摘要 */
+  .aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; overflow: hidden; }
+  .aside .card__body { padding: 12px 14px; }
+  .kv { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 5px 0; font-size: 11.5px; }
+  .kv + .kv { border-top: 1px dashed var(--line); }
+  .kv .k { color: var(--muted); }
+  .kv .v { color: var(--ink-2); font-weight: 600; }
+  .impact { display: flex; flex-direction: column; gap: 7px; }
+  .impact__row { display: flex; align-items: center; gap: 7px; color: var(--ink-2); font-size: 11.5px; }
+  .impact__row i { width: 5px; height: 5px; border-radius: 50%; background: var(--teal); }
+  .impact__row b { margin-left: auto; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .timeline { display: flex; flex-direction: column; gap: 9px; }
+  .tl { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 8px; font-size: 11px; color: var(--muted); }
+  .tl time { color: var(--muted-3); font-variant-numeric: tabular-nums; }
+  .tl b { color: var(--ink-2); font-weight: 600; }
+
+  /* 底部保存条 */
+  .savebar {
+    display: flex; align-items: center; gap: 10px;
+    margin: 0 -22px; padding: 10px 22px;
+    border-top: 1px solid var(--line);
+    background: rgb(255 255 255 / 92%);
+  }
+  .savebar__hint { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; }
+  .savebar__hint i { width: 6px; height: 6px; border-radius: 50%; background: var(--brand); }
+  .savebar__right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+</style>
+</head>
+<body>
+  <aside class="side">
+    <div class="logo">
+      <span class="logo__mark">排</span>
+      <span>
+        <div class="logo__text">课程排课系统</div>
+        <div class="logo__sub">CourseArrange V2</div>
+      </span>
+    </div>
+    <div class="nav-group">工作</div>
+    <div class="nav-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M9 20V9"/></svg>
+      工作台
+    </div>
+    <div class="nav-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      排课任务
+    </div>
+    <div class="nav-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>
+      课表管理
+    </div>
+    <div class="nav-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      基础数据
+    </div>
+    <div class="nav-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 4v8l5 3"/></svg>
+      组织架构 <span class="caret">▾</span>
+    </div>
+    <div class="nav-group">系统</div>
+    <div class="nav-item on">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14.2 3h-4l-.4 2.5a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2l.4 2.5h4l.4-2.5a7 7 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2Z"/></svg>
+      系统配置 <span class="caret">▾</span>
+    </div>
+    <div class="nav-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v6c0 4-3.4 7-8 8-4.6-1-8-4-8-8V7l8-4Z"/></svg>
+      权限管理
+    </div>
+    <div class="nav-foot">GA · 运行中</div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <span class="crumb">系统管理 <span style="color:var(--muted-3)">/</span> <b>系统配置</b></span>
+      <span class="topbar__right">
+        <span class="tag tag--line">配置版本 v12</span>
+        <span class="avatar">系</span>
+        <span>系统管理员</span>
+      </span>
+    </div>
+
+    <div class="page">
+      <div class="page-head">
+        <div>
+          <div class="page-title">系统配置</div>
+          <div class="page-desc">按「组织 → 样式」两层维护排课配置。左侧按配置域集中管理，右侧显示当前作用域的生效值与继承关系。</div>
+        </div>
+        <div class="page-head__actions">
+          <button class="btn btn--ghost">重新加载</button>
+          <button class="btn btn--soft">另存为模板</button>
+          <button class="btn btn--primary">保存全部</button>
+        </div>
+      </div>
+
+      <div class="scope">
+        <span class="scope__label">配置作用域</span>
+        <div class="input">东湖校区 <span class="chev">▼</span></div>
+        <div class="input">信息工程学院 <span class="chev">▼</span></div>
+        <div class="input">高中部 <span class="chev">▼</span></div>
+        <div class="input">2025-2026 学年上 <span class="chev">▼</span></div>
+        <span class="scope__sep"></span>
+        <button class="btn btn--sm btn--ghost">恢复全局默认</button>
+        <span class="scope__inherit"><span class="dot" style="color:var(--teal)"></span>生效来源：<b>学段「高中部」覆盖</b></span>
+      </div>
+
+      <div class="work">
+        <div class="card domains">
+          <div class="domain on">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+            组织与模式
+            <span class="domain__state">6/7 开</span>
+          </div>
+          <div class="domain">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>
+            作息与节次
+            <span class="domain__state">5×8</span>
+          </div>
+          <div class="domain">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>
+            时间片模板
+            <span class="domain__state">40 片</span>
+          </div>
+          <div class="domain">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3v6a6 6 0 0 0 12 0V3M4 21h16"/></svg>
+            连堂与约束
+            <span class="domain__state">上限 2</span>
+          </div>
+          <div class="domain">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h10M4 12h6M4 18h8"/><circle cx="18" cy="16" r="3"/></svg>
+            调课与锁课
+            <span class="domain__state">拖拽开</span>
+          </div>
+          <div class="domains__split"></div>
+          <div class="domain warn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4l9 16H3l9-16Z"/><path d="M12 10v4M12 17v.5"/></svg>
+            冲突检查
+            <span class="domain__state">2 项</span>
+          </div>
+          <div class="domain">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M5 8l7-5 7 5"/></svg>
+            高级实验
+            <span class="domain__state">默认</span>
+          </div>
+        </div>
+
+        <div class="editor">
+          <section class="card">
+            <div class="card__head">
+              <span class="card__title">组织与模式</span>
+              <span class="card__hint">决定系统启用哪些复杂场景，开关变化会同步影响任务表单与算法输入</span>
+              <span style="margin-left:auto" class="tag tag--teal">本学段覆盖 3 项</span>
+            </div>
+            <div class="card__body">
+              <div class="toggles">
+                <div class="toggle">
+                  <div>
+                    <div class="toggle__name">多校区模式</div>
+                    <div class="toggle__desc">启用后课表按校区隔离，教师可配置跨校区授课</div>
+                    <div class="toggle__meta"><span class="tag tag--brand">继承全局</span><span class="tag tag--line">ENABLE_MULTI_CAMPUS</span></div>
+                  </div>
+                  <span class="switch on"></span>
+                </div>
+                <div class="toggle">
+                  <div>
+                    <div class="toggle__name">多学院模式</div>
+                    <div class="toggle__desc">学院成为排课与统计的二级维度，任务需归属学院</div>
+                    <div class="toggle__meta"><span class="tag tag--brand">继承全局</span><span class="tag tag--line">ENABLE_MULTI_COLLEGE</span></div>
+                  </div>
+                  <span class="switch on"></span>
+                </div>
+                <div class="toggle">
+                  <div>
+                    <div class="toggle__name">多学段模式</div>
+                    <div class="toggle__desc">小学 / 初中 / 高中可各自持有作息、节次与连堂规则</div>
+                    <div class="toggle__meta"><span class="tag tag--teal">本学段开启</span><span class="tag tag--line">ENABLE_MULTI_STAGE</span></div>
+                  </div>
+                  <span class="switch on"></span>
+                </div>
+                <div class="toggle">
+                  <div>
+                    <div class="toggle__name">走班制</div>
+                    <div class="toggle__desc">以教学班而非行政班为排课单元，允许学生跨班选课</div>
+                    <div class="toggle__meta"><span class="tag tag--warn">本学段已关闭</span><span class="tag tag--line">ENABLE_SHIFT_CLASS</span></div>
+                  </div>
+                  <span class="switch"></span>
+                </div>
+                <div class="toggle">
+                  <div>
+                    <div class="toggle__name">教师跨校区授课</div>
+                    <div class="toggle__desc">关闭时，教师任务只能落在其归属校区</div>
+                    <div class="toggle__meta"><span class="tag tag--brand">继承全局</span><span class="tag tag--line">ALLOW_TEACHER_CROSS_CAMPUS</span></div>
+                  </div>
+                  <span class="switch"></span>
+                </div>
+                <div class="toggle">
+                  <div>
+                    <div class="toggle__name">课表拖拽调课</div>
+                    <div class="toggle__desc">开启后管理员可在课表网格上直接拖动换课</div>
+                    <div class="toggle__meta"><span class="tag tag--teal">本学段开启</span><span class="tag tag--line">ENABLE_TIMETABLE_DRAG</span></div>
+                  </div>
+                  <span class="switch on"></span>
+                </div>
+              </div>
+            </div>
+            <div class="card__foot">
+              <span class="card__hint">7 个内置开关，3 个在本学段被覆盖</span>
+              <span style="margin-left:auto;display:flex;gap:8px">
+                <button class="btn btn--sm btn--ghost">重置本学段</button>
+                <button class="btn btn--sm btn--soft">保存本域</button>
+              </span>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card__head">
+              <span class="card__title">当前作息摘要</span>
+              <span class="card__hint">来自学段「高中部」的规则档案</span>
+              <span style="margin-left:auto" class="tag tag--brand">高中部 · 六天制</span>
+            </div>
+            <div class="card__body">
+              <div class="rhythm">
+                <div class="cell"><div class="k">每周上课天数</div><div class="v num">6<span class="u"> 天</span></div></div>
+                <div class="cell"><div class="k">每天节次</div><div class="v num">8<span class="u"> 节</span></div></div>
+                <div class="cell"><div class="k">可排时间片</div><div class="v num">45<span class="u"> 片</span></div></div>
+                <div class="cell"><div class="k">默认连堂上限</div><div class="v num">2<span class="u"> 节</span></div></div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;margin-top:11px">
+                <span class="tag tag--line">上午 5 节</span>
+                <span class="tag tag--line">下午 3 节</span>
+                <span class="tag tag--line">晚间 0 节</span>
+                <span class="tag tag--line">周六上午可排</span>
+                <button class="btn btn--sm btn--ghost" style="margin-left:auto">编辑作息与时间片 →</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="aside">
+          <section class="card">
+            <div class="card__head"><span class="card__title">生效与继承</span></div>
+            <div class="card__body">
+              <div class="kv"><span class="k">规则档案</span><span class="v">高中部 · 六天制</span></div>
+              <div class="kv"><span class="k">作用域</span><span class="v">东湖校区 / 高中部</span></div>
+              <div class="kv"><span class="k">继承自</span><span class="v">全局默认规则</span></div>
+              <div class="kv"><span class="k">覆盖项</span><span class="v">3 个开关 + 作息</span></div>
+              <div class="kv"><span class="k">最近更新</span><span class="v num">11-27 14:20</span></div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card__head"><span class="card__title">影响预览</span></div>
+            <div class="card__body">
+              <div class="impact">
+                <div class="impact__row"><i></i>可排时间片<b>45</b></div>
+                <div class="impact__row"><i></i>受影响班级<b>18</b></div>
+                <div class="impact__row"><i></i>受影响教师<b>42</b></div>
+                <div class="impact__row"><i></i>可分配教室<b>26</b></div>
+              </div>
+              <div class="note" style="margin-top:10px">切换「走班制」会重建任务与课表的关联维度，建议先导出当前任务。</div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card__head"><span class="card__title">最近变更</span></div>
+            <div class="card__body">
+              <div class="timeline">
+                <div class="tl"><time>11-27</time><span><b>系统管理员</b> 调整高中部作息为六天制</span></div>
+                <div class="tl"><time>11-24</time><span><b>系统管理员</b> 开启多学段模式</span></div>
+                <div class="tl"><time>11-20</time><span><b>系统管理员</b> 新建「国际部 · 走班」规则草案</span></div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <div class="savebar">
+        <span class="savebar__hint"><i></i>当前作用域有 3 项未保存的修改</span>
+        <span class="savebar__right">
+          <span class="card__hint">保存范围：仅「高中部」覆盖值</span>
+          <button class="btn btn--ghost">放弃修改</button>
+          <button class="btn btn--primary">保存并校验</button>
+        </span>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

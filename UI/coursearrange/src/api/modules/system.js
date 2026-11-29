@@ -103,6 +103,61 @@ export function saveTimeSlots(data) {
   return request.put(`/config/schedule-rules/${data.scheduleRuleId}/time-slots`, data);
 }
 
+/**
+ * 查询规则档案列表，供配置中心渲染档案卡。
+ * @param {Object} params 作用域过滤：campusId / collegeId / stageId / termId
+ * @returns {Promise} 档案列表
+ */
+export function fetchScheduleRuleList(params = {}) {
+  return request.get('/config/schedule-rules', { params });
+}
+
+/**
+ * 查询合并后的生效配置（含每项来源层级）。
+ * @param {Object} params 作用域查询条件
+ * @returns {Promise} 生效规则、时间片与开关
+ */
+export function fetchEffectiveScheduleConfig(params = {}) {
+  return request.get('/config/effective', { params });
+}
+
+/**
+ * 查询指定规则的时间片。
+ * @param {number|string} scheduleRuleId 规则 id
+ * @returns {Promise} 时间片列表
+ */
+export function fetchRuleTimeSlots(scheduleRuleId) {
+  return request.get('/config/time-slots', { params: { scheduleRuleId } });
+}
+
+/**
+ * 删除规则档案，后端会校验默认与任务引用。
+ * @param {number|string} id 规则 id
+ * @returns {Promise} 删除结果
+ */
+export function deleteScheduleRule(id) {
+  return request.delete(`/config/schedule-rules/${id}`);
+}
+
+/**
+ * 查询规则的时段分组。
+ * @param {number|string} scheduleRuleId 规则 id
+ * @returns {Promise} 分组列表
+ */
+export function fetchTimeSlotGroups(scheduleRuleId) {
+  return request.get(`/config/schedule-rules/${scheduleRuleId}/time-slot-groups`);
+}
+
+/**
+ * 保存规则的时段分组。
+ * @param {number|string} scheduleRuleId 规则 id
+ * @param {Object} data 分组请求体
+ * @returns {Promise} 保存后的分组
+ */
+export function saveTimeSlotGroups(scheduleRuleId, data) {
+  return request.put(`/config/schedule-rules/${scheduleRuleId}/time-slot-groups`, data);
+}
+
 export function fetchDictTypes() {
   return request.get('/dict/types');
 }

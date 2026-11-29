@@ -2,11 +2,17 @@ package com.lyk.coursearrange.system.config.controller;
 
 import com.lyk.coursearrange.common.ServerResponse;
 import com.lyk.coursearrange.system.config.entity.CfgScheduleRule;
+import com.lyk.coursearrange.system.config.entity.CfgTimeSlotGroup;
 import com.lyk.coursearrange.system.config.request.CfgFeatureToggleBatchSaveRequest;
 import com.lyk.coursearrange.system.config.request.CfgScheduleRuleSaveRequest;
 import com.lyk.coursearrange.system.config.request.CfgTimeSlotBatchSaveRequest;
+import com.lyk.coursearrange.system.config.request.CfgTimeSlotGroupBatchSaveRequest;
+import com.lyk.coursearrange.system.config.query.ConfigScopeQuery;
 import com.lyk.coursearrange.system.config.service.ConfigWriteService;
 import com.lyk.coursearrange.system.config.service.ScheduleConfigFacadeService;
+import com.lyk.coursearrange.system.config.vo.EffectiveScheduleConfigVO;
+import com.lyk.coursearrange.system.config.vo.ScheduleRuleProfileVO;
+import com.lyk.coursearrange.system.config.vo.TimeSlotGroupVO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -65,5 +71,66 @@ class SystemConfigControllerTest {
 
         assertTrue(response.isSuccess());
         assertEquals(List.of(), response.getData());
+    }
+
+    @Test
+    void listScheduleRules_shouldDelegateToFacade() {
+        SystemConfigController controller = new SystemConfigController(scheduleConfigFacadeService, configWriteService);
+        ConfigScopeQuery query = new ConfigScopeQuery();
+        query.setStageId(3L);
+        ScheduleRuleProfileVO profile = ScheduleRuleProfileVO.builder().id(1L).ruleCode("RULE_1").slotCount(40L).build();
+        when(scheduleConfigFacadeService.listRuleProfiles(query)).thenReturn(List.of(profile));
+
+        ServerResponse<?> response = controller.listScheduleRules(query);
+
+        assertTrue(response.isSuccess());
+        assertEquals(List.of(profile), response.getData());
+    }
+
+    @Test
+    void getEffectiveConfig_shouldDelegateToFacade() {
+        SystemConfigController controller = new SystemConfigController(scheduleConfigFacadeService, configWriteService);
+        ConfigScopeQuery query = new ConfigScopeQuery();
+        query.setTermId(9L);
+        EffectiveScheduleConfigVO effective = EffectiveScheduleConfigVO.builder().resolvedScope("TERM").build();
+        when(scheduleConfigFacadeService.getEffectiveConfig(query)).thenReturn(effective);
+
+        ServerResponse<?> response = controller.getEffectiveConfig(query);
+
+        assertEquals(effective, response.getData());
+    }
+
+    @Test
+    void deleteScheduleRule_shouldDelegateToWriteService() {
+        SystemConfigController controller = new SystemConfigController(scheduleConfigFacadeService, configWriteService);
+
+        ServerResponse<?> response = controller.deleteScheduleRule(2L);
+
+        assertTrue(response.isSuccess());
+        org.mockito.Mockito.verify(configWriteService).deleteScheduleRule(2L);
+    }
+
+    @Test
+    void listTimeSlotGroups_shouldDelegateToFacade() {
+        SystemConfigController controller = new SystemConfigController(scheduleConfigFacadeService, configWriteService);
+        TimeSlotGroupVO group = TimeSlotGroupVO.builder().id(11L).groupCode("MORNING").groupName("上午").build();
+        when(scheduleConfigFacadeService.listTimeSlotGroups(1L)).thenReturn(List.of(group));
+
+        ServerResponse<?> response = controller.listTimeSlotGroups(1L);
+
+        assertEquals(List.of(group), response.getData());
+    }
+
+    @Test
+    void updateTimeSlotGroups_shouldDelegateToWriteService() {
+        SystemConfigController controller = new SystemConfigController(scheduleConfigFacadeService, configWriteService);
+        CfgTimeSlotGroupBatchSaveRequest request = new CfgTimeSlotGroupBatchSaveRequest();
+        request.setItems(List.of());
+        List<CfgTimeSlotGroup> saved = List.of();
+        when(configWriteService.saveTimeSlotGroups(1L, request)).thenReturn(saved);
+
+        ServerResponse<?> response = controller.updateTimeSlotGroups(1L, request);
+
+        assertEquals(saved, response.getData());
     }
 }

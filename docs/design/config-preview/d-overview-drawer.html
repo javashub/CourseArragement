@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>D · 配置总览与抽屉编辑</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .bento { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: auto; gap: 12px; flex: 1; min-height: 0; }
+  .tile { display: flex; flex-direction: column; justify-content: space-between; padding: 12px 14px; }
+  .tile.span2 { grid-column: span 2; }
+  .tile.span3 { grid-column: span 3; }
+  .tile__head { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+  .tile__name { color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+  .tile__more { margin-left: auto; color: var(--muted-3); font-size: 11px; }
+  .tile__big { display: flex; align-items: baseline; gap: 5px; margin-top: 5px; }
+  .tile__big b { font-size: 26px; font-weight: 600; letter-spacing: -.02em; }
+  .tile__big span { color: var(--muted); font-size: 11.5px; }
+  .tile__sub { margin-top: auto; padding-top: 8px; color: var(--muted); font-size: 10.5px; border-top: 1px dashed var(--line); }
+  .tile__row { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 11.5px; color: var(--ink-2); }
+  .tile__row + .tile__row { border-top: 1px dashed var(--line); }
+  .tile__row .r { margin-left: auto; color: var(--muted); font-size: 10.5px; }
+  .bars { display: flex; align-items: flex-end; gap: 3px; height: 34px; margin-top: 8px; }
+  .bars i { flex: 1; border-radius: 3px 3px 1px 1px; background: #dbe7f8; }
+  .bars i.m { background: #b9cffb; }
+  .bars i.a { background: #a9e1e1; }
+  .bars i.b { background: #e6eaf1; }
+  .strip { display: flex; gap: 2px; margin-top: 9px; }
+  .strip i { height: 7px; border-radius: 2px; }
+  .strip i.m { flex: 5; background: #c7dafd; }
+  .strip i.a { flex: 3; background: #b6e3e3; }
+  .strip i.b { flex: 1; background: #e3e9f1; }
+  .quickbar { display: flex; align-items: center; gap: 8px; padding: 9px 14px; }
+  .quickbar__hint { margin-left: auto; color: var(--muted-3); font-size: 10.5px; }
+  .mini { display: flex; align-items: center; gap: 6px; }
+  .mini b { color: var(--ink); font-size: 12px; font-weight: 600; }
+
+  /* 抽屉 */
+  .scrim { position: fixed; inset: 0; background: rgb(23 38 61 / 22%); }
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: 396px;
+    display: flex; flex-direction: column;
+    background: var(--surface);
+    box-shadow: -18px 0 48px rgb(17 34 68 / 16%);
+  }
+  .drawer__head { display: flex; align-items: flex-start; gap: 10px; padding: 14px 18px 12px; border-bottom: 1px solid var(--line); }
+  .drawer__title { font-size: 14.5px; font-weight: 600; }
+  .drawer__sub { margin-top: 3px; color: var(--muted); font-size: 11.5px; }
+  .drawer__x { margin-left: auto; color: var(--muted-3); font-size: 15px; }
+  .drawer__body { display: flex; flex-direction: column; gap: 14px; padding: 14px 18px; overflow: hidden; }
+  .drawer__foot { display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 11px 18px; border-top: 1px solid var(--line); background: var(--surface-2); }
+  .group-label { display: flex; align-items: center; gap: 7px; color: var(--brand); font-size: 10.5px; font-weight: 700; letter-spacing: .03em; }
+  .group-label::after { flex: 1; height: 1px; background: var(--line); content: ''; }
+  .preview { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-2); }
+  .preview__row { display: flex; align-items: center; gap: 6px; margin-top: 7px; }
+  .preview__row span { padding: 3px 7px; border-radius: 5px; font-size: 10px; }
+</style>
+</head>
+<body>
+  <aside class="side">
+    <div class="logo">
+      <span class="logo__mark">排</span>
+      <span>
+        <div class="logo__text">课程排课系统</div>
+        <div class="logo__sub">CourseArrange V2</div>
+      </span>
+    </div>
+    <div class="nav-group">工作</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M9 20V9"/></svg>工作台</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>排课任务</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>课表管理</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>基础数据</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 4v8l5 3"/></svg>组织架构 <span class="caret">▾</span></div>
+    <div class="nav-group">系统</div>
+    <div class="nav-item on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14.2 3h-4l-.4 2.5a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2l.4 2.5h4l.4-2.5a7 7 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2Z"/></svg>系统配置 <span class="caret">▾</span></div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v6c0 4-3.4 7-8 8-4.6-1-8-4-8-8V7l8-4Z"/></svg>权限管理</div>
+    <div class="nav-foot">GA · 运行中</div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <span class="crumb">系统管理 <span style="color:var(--muted-3)">/</span> <b>系统配置</b></span>
+      <span class="topbar__right"><span class="tag tag--line">2025-2026 上</span><span class="avatar">系</span><span>系统管理员</span></span>
+    </div>
+
+    <div class="page">
+      <div class="page-head">
+        <div>
+          <div class="page-title">配置总览</div>
+          <div class="page-desc">一屏看全当前生效配置，点任意卡片在右侧抽屉里改，不必在长页面里来回滚动。</div>
+        </div>
+        <div class="page-head__actions">
+          <div class="input input--ph" style="width:190px">查看范围：东湖校区 / 高中部 <span class="chev">▼</span></div>
+          <button class="btn btn--ghost">配置快照</button>
+        </div>
+      </div>
+
+      <div class="bento">
+        <section class="card tile span2">
+          <div class="tile__head"><span class="tile__name">组织模式</span><span class="tag tag--brand" style="margin-left:auto">全局生效</span></div>
+          <div class="tile__row">多校区 <span class="switch on" style="margin-left:auto"></span></div>
+          <div class="tile__row">多学院 <span class="switch on" style="margin-left:auto"></span></div>
+          <div class="tile__row">多学段 <span class="switch on" style="margin-left:auto"></span></div>
+          <div class="tile__row">走班制 <span class="switch" style="margin-left:auto"></span></div>
+          <div class="tile__sub">3 校区 · 2 学院 · 4 学段参与排课</div>
+        </section>
+
+        <section class="card tile">
+          <div class="tile__head"><span class="tile__name">编班模式</span></div>
+          <div class="tile__big"><b>行政班</b></div>
+          <div class="seg" style="margin:2px 0 4px"><span class="on">行政班</span><span>走班</span><span>混合</span></div>
+          <div class="tile__sub">国际部申请走班 · 待维护教学班</div>
+        </section>
+
+        <section class="card tile">
+          <div class="tile__head"><span class="tile__name">一致性</span><span class="tag tag--warn" style="margin-left:auto">2 项</span></div>
+          <div class="tile__big"><b>2</b><span>项待处理</span></div>
+          <div class="tile__row" style="font-size:11px">国际部连堂 3 &gt; 全局 2</div>
+          <div class="tile__row" style="font-size:11px">走班已开 · 缺教学班</div>
+          <div class="tile__sub">修完才能发起排课</div>
+        </section>
+
+        <section class="card tile span2">
+          <div class="tile__head"><span class="tile__name">作息与节次</span><span class="tile__more">编辑 →</span></div>
+          <div style="display:flex;align-items:flex-end;gap:16px">
+            <div class="tile__big"><b>6</b><span>天</span></div>
+            <div class="tile__big"><b>8</b><span>节 / 天</span></div>
+            <div class="tile__big"><b>45</b><span>时间片</span></div>
+          </div>
+          <div class="bars">
+            <i class="m" style="height:70%"></i><i class="a" style="height:42%"></i><i class="b" style="height:12%"></i>
+            <i class="m" style="height:74%"></i><i class="a" style="height:46%"></i><i class="b" style="height:12%"></i>
+            <i class="m" style="height:68%"></i><i class="a" style="height:30%"></i><i class="b" style="height:12%"></i>
+            <i class="m" style="height:72%"></i><i class="a" style="height:44%"></i><i class="b" style="height:12%"></i>
+            <i class="m" style="height:70%"></i><i class="a" style="height:40%"></i><i class="b" style="height:12%"></i>
+            <i class="m" style="height:64%"></i><i class="a" style="height:18%"></i><i class="b" style="height:12%"></i>
+          </div>
+          <div class="tile__sub">上午 5 节 · 下午 3 节 · 周三下午留教研 · 周六上午可排</div>
+        </section>
+
+        <section class="card tile span2">
+          <div class="tile__head"><span class="tile__name">时间片分布</span><span class="tag tag--brand" style="margin-left:auto">高中部</span></div>
+          <div class="strip">
+            <i class="m"></i><i class="m"></i><i class="m"></i><i class="m"></i><i class="m"></i>
+            <i class="a"></i><i class="a"></i><i class="a"></i>
+            <i class="b"></i>
+          </div>
+          <div class="preview__row" style="margin-top:10px;display:flex;gap:6px">
+            <span style="background:#eef4ff;color:#2a4f93">上午 5</span>
+            <span style="background:#ecf9f9;color:#146666">下午 3</span>
+            <span style="background:#f4f0ff;color:#4a3b8c">晚间 0</span>
+            <span style="background:#f4f7fb;color:var(--muted-3)">休息 2</span>
+          </div>
+          <div class="tile__row" style="font-size:11px">周三下午 <span class="r">留教研</span></div>
+          <div class="tile__row" style="font-size:11px">周六下午 <span class="r">不排课</span></div>
+          <div class="tile__sub">与全局默认相比：+1 天 · +5 片</div>
+        </section>
+
+        <section class="card tile">
+          <div class="tile__head"><span class="tile__name">连堂上限</span></div>
+          <div class="tile__big"><b>2</b><span>节</span></div>
+          <div class="tile__row" style="font-size:11px">上午连堂 <span class="r">允许</span></div>
+          <div class="tile__row" style="font-size:11px">下午连堂 <span class="r">允许</span></div>
+          <div class="tile__sub">默认值；国际部覆盖为 3（冲突）</div>
+        </section>
+
+        <section class="card tile">
+          <div class="tile__head"><span class="tile__name">调课与锁课</span></div>
+          <div class="tile__big"><b>开</b><span>拖拽调课</span></div>
+          <div class="tile__row" style="font-size:11px">锁定课 <span class="r">不参与重排</span></div>
+          <div class="tile__row" style="font-size:11px">冲突提示 <span class="r">保存前校验</span></div>
+          <div class="tile__sub">拖拽后立即写入调课日志</div>
+        </section>
+
+        <section class="card tile span2">
+          <div class="tile__head"><span class="tile__name">最近变更</span><span class="tile__more">全部 →</span></div>
+          <div class="tile__row"><span class="tag tag--brand">11-27</span> 高中部作息改六天制 <span class="r">系统管理员</span></div>
+          <div class="tile__row"><span class="tag tag--brand">11-24</span> 开启多学段模式 <span class="r">系统管理员</span></div>
+          <div class="tile__row"><span class="tag tag--line">11-20</span> 新建国际部走班草案 <span class="r">系统管理员</span></div>
+        </section>
+
+      </div>
+
+      <div class="card quickbar">
+          <span class="tile__name">快捷操作</span>
+          <button class="btn btn--sm btn--soft">按学段套用作息</button>
+          <button class="btn btn--sm btn--ghost">从模板新建档案</button>
+          <button class="btn btn--sm btn--ghost">导出配置快照</button>
+          <button class="btn btn--sm btn--ghost">重置为全局默认</button>
+          <span class="quickbar__hint">所有改动都会记录版本，可回滚到任意快照</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="scrim"></div>
+  <aside class="drawer">
+    <div class="drawer__head">
+      <div>
+        <div class="drawer__title">编辑作息与节次</div>
+        <div class="drawer__sub">作用域：东湖校区 · 高中部 · 2025-2026 上</div>
+      </div>
+      <span class="drawer__x">✕</span>
+    </div>
+    <div class="drawer__body">
+      <div class="note">修改后只影响「高中部」，全局默认与其他学段保持不变。</div>
+
+      <div class="group-label">周结构</div>
+      <div class="grid g2">
+        <div class="field"><label>每周上课天数</label><div class="input input--num">6<span class="stepper">▲<br>▼</span></div></div>
+        <div class="field"><label>每天节次</label><div class="input input--num">8<span class="stepper">▲<br>▼</span></div></div>
+      </div>
+
+      <div class="group-label">时段划分</div>
+      <div class="grid g3">
+        <div class="field"><label>上午</label><div class="input input--num">5<span class="stepper">▲<br>▼</span></div></div>
+        <div class="field"><label>下午</label><div class="input input--num">3<span class="stepper">▲<br>▼</span></div></div>
+        <div class="field"><label>晚间</label><div class="input input--num">0<span class="stepper">▲<br>▼</span></div></div>
+      </div>
+
+      <div class="group-label">规则</div>
+      <div class="grid g2">
+        <div class="field"><label>默认连堂上限</label><div class="input input--num">2<span class="stepper">▲<br>▼</span></div></div>
+        <div class="field"><label>作息模板</label><div class="input">高中部六天制 <span class="chev">▼</span></div></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:14px;padding:2px 0">
+        <div style="display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--ink-2)"><span class="switch on"></span>允许周末排课</div>
+        <div style="display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--ink-2)"><span class="switch on"></span>设为该学段默认</div>
+      </div>
+
+      <div class="group-label">时间片预览</div>
+      <div class="preview">
+        <div style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-2)">将生成 <b style="color:var(--brand)">45</b> 个时间片（6 天 × 8 节 − 3 个休息）</div>
+        <div class="preview__row">
+          <span style="background:#eef4ff;color:#2a4f93">上午 08:00–12:35</span>
+          <span style="background:#ecf9f9;color:#146666">下午 14:00–16:45</span>
+        </div>
+        <div class="preview__row" style="color:var(--muted);font-size:10.5px">周三第 6 节固定为午休 / 教研，不可排课</div>
+      </div>
+      <div class="preview">
+        <div style="font-size:11.5px;color:var(--ink-2);font-weight:600">保存后的影响</div>
+        <div style="display:flex;gap:18px;margin-top:8px">
+          <span style="font-size:10.5px;color:var(--muted)">班级 <b style="color:var(--ink);font-size:13px">18</b></span>
+          <span style="font-size:10.5px;color:var(--muted)">教师 <b style="color:var(--ink);font-size:13px">42</b></span>
+          <span style="font-size:10.5px;color:var(--muted)">待重排任务 <b style="color:var(--brand);font-size:13px">36</b></span>
+        </div>
+        <div style="margin-top:7px;font-size:10.5px;color:var(--muted-3)">保存后不自动重排，需在排课任务页手动发起。</div>
+      </div>
+    </div>
+    <div class="drawer__foot">
+      <span style="color:var(--muted);font-size:10.5px">上次保存 11-27 14:20</span>
+      <span style="margin-left:auto;display:flex;gap:8px">
+        <button class="btn btn--sm btn--ghost">取消</button>
+        <button class="btn btn--sm btn--primary">保存并重建时间片</button>
+      </span>
+    </div>
+  </aside>
+</body>
+</html>
