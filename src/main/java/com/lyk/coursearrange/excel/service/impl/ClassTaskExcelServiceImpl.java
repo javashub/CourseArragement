@@ -8,6 +8,8 @@ import com.lyk.coursearrange.common.ServerResponse;
 import com.lyk.coursearrange.common.vo.ImportResultVO;
 import com.lyk.coursearrange.excel.model.ClassTaskExcelRow;
 import com.lyk.coursearrange.excel.service.ClassTaskExcelService;
+import com.lyk.coursearrange.organization.entity.OrgTerm;
+import com.lyk.coursearrange.organization.service.OrgTermService;
 import com.lyk.coursearrange.schedule.entity.SchTask;
 import com.lyk.coursearrange.schedule.service.SchTaskService;
 import com.lyk.coursearrange.schedule.util.ScheduleTaskMetaUtils;
@@ -38,6 +40,7 @@ public class ClassTaskExcelServiceImpl implements ClassTaskExcelService {
     private static final String TEMPLATE_FILE_NAME = "课程任务导入模板.xlsx";
 
     private final SchTaskService schTaskService;
+    private final OrgTermService orgTermService;
 
     @Override
     public void writeTemplate(HttpServletResponse response) throws IOException {
@@ -88,11 +91,52 @@ public class ClassTaskExcelServiceImpl implements ClassTaskExcelService {
             return ServerResponse.ofError("课程任务导入失败，请修正后重试", buildImportResult(rows.size(), standardTasks.size(), errors));
         }
 
+        List<String> unknownSemesters = bindTermIds(standardTasks);
         replaceStandardTasks(semesters, standardTasks);
-        return ServerResponse.ofSuccess(
-                String.format("课程任务导入成功，共 %s 条，已覆盖学期：%s", standardTasks.size(), String.join("、", semesters)),
+        String message = String.format("课程任务导入成功，共 %s 条，已覆盖学期：%s",
+                standardTasks.size(), String.join("、", semesters));
+        if (!unknownSemesters.isEmpty()) {
+            // 学期文本在档案中不存在时按当前学期归属，并把实际归属提示给管理员
+            message = message + String.format("；学期 %s 未在学期档案中，已按当前学期归属",
+                    String.join("、", unknownSemesters));
+        }
+        return ServerResponse.ofSuccess(message,
                 buildImportResult(rows.size(), standardTasks.size(), List.of())
         );
+    }
+
+    /**
+     * 按学期文本把导入任务绑定到学期档案，未匹配到时回退当前学期。
+     *
+     * 说明：只写 term_id / school_year_id，不改 remark 里的 semester 文本，
+     * 保证「按学期覆盖」的删除范围仍与文件声明一致；未匹配的学期文本会回传用于提示。
+     *
+     * @param standardTasks 待保存的任务
+     * @return 未能在学期档案中匹配到的学期文本
+     */
+    private List<String> bindTermIds(List<SchTask> standardTasks) {
+        List<String> unknown = new ArrayList<>();
+        OrgTerm currentTerm = orgTermService.getCurrentTerm();
+        for (SchTask task : standardTasks) {
+            String semester = ScheduleTaskMetaUtils.parseTaskRemark(task.getRemark()).get("semester");
+            OrgTerm term = null;
+            if (StringUtils.isNotBlank(semester)) {
+                term = orgTermService.getOne(new LambdaQueryWrapper<OrgTerm>()
+                        .eq(OrgTerm::getSemesterText, semester)
+                        .last("LIMIT 1"), false);
+            }
+            if (term == null) {
+                term = currentTerm;
+                if (StringUtils.isNotBlank(semester) && !unknown.contains(semester)) {
+                    unknown.add(semester);
+                }
+            }
+            if (term != null) {
+                task.setTermId(term.getId());
+                task.setSchoolYearId(term.getSchoolYearId() == null ? 0L : term.getSchoolYearId());
+            }
+        }
+        return unknown;
     }
 
     private void replaceStandardTasks(Set<String> semesters, List<SchTask> standardTasks) {

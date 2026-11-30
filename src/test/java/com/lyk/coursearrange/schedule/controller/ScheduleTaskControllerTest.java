@@ -8,6 +8,8 @@ import com.lyk.coursearrange.common.exception.BusinessException;
 import com.lyk.coursearrange.entity.request.ClassTaskDTO;
 import com.lyk.coursearrange.resource.entity.ResTeacher;
 import com.lyk.coursearrange.resource.service.ResTeacherService;
+import com.lyk.coursearrange.organization.entity.OrgTerm;
+import com.lyk.coursearrange.organization.service.OrgTermService;
 import com.lyk.coursearrange.schedule.service.AdminClassService;
 import com.lyk.coursearrange.schedule.entity.SchTask;
 import com.lyk.coursearrange.schedule.service.SchTaskService;
@@ -26,6 +28,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -49,10 +52,17 @@ class ScheduleTaskControllerTest {
     private ResTeacherService resTeacherService;
     @Mock
     private AdminClassService adminClassService;
+    @Mock
+    private OrgTermService orgTermService;
+
+    private ScheduleTaskController newController() {
+        return new ScheduleTaskController(classTaskService, schTaskService, scheduleConfigFacadeService,
+                resTeacherService, adminClassService, orgTermService);
+    }
 
     @Test
     void page_shouldReturnStandardTasksWithoutReadingLegacyTaskTable() {
-        ScheduleTaskController controller = new ScheduleTaskController(classTaskService, schTaskService, scheduleConfigFacadeService, resTeacherService, adminClassService);
+        ScheduleTaskController controller = newController();
 
         SchTask task = new SchTask();
         task.setId(101L);
@@ -87,7 +97,7 @@ class ScheduleTaskControllerTest {
 
     @Test
     void page_shouldReturnEmptyPageWhenStandardTasksMissing() {
-        ScheduleTaskController controller = new ScheduleTaskController(classTaskService, schTaskService, scheduleConfigFacadeService, resTeacherService, adminClassService);
+        ScheduleTaskController controller = newController();
 
         Page<SchTask> taskPage = new Page<>(1, 10, 0);
         taskPage.setRecords(List.of());
@@ -103,7 +113,7 @@ class ScheduleTaskControllerTest {
 
     @Test
     void page_shouldFilterTasksByClassTeacherAndCourse() {
-        ScheduleTaskController controller = new ScheduleTaskController(classTaskService, schTaskService, scheduleConfigFacadeService, resTeacherService, adminClassService);
+        ScheduleTaskController controller = newController();
 
         SchTask matchedTask = new SchTask();
         matchedTask.setId(101L);
@@ -140,7 +150,7 @@ class ScheduleTaskControllerTest {
 
     @Test
     void save_shouldPersistContinuousTaskFields() {
-        ScheduleTaskController controller = new ScheduleTaskController(classTaskService, schTaskService, scheduleConfigFacadeService, resTeacherService, adminClassService);
+        ScheduleTaskController controller = newController();
 
         ClassTaskDTO request = new ClassTaskDTO();
         request.setSemester("2025-2026-1");
@@ -176,7 +186,7 @@ class ScheduleTaskControllerTest {
 
     @Test
     void save_shouldRejectWhenContinuousSizeExceedsRuleLimit() {
-        ScheduleTaskController controller = new ScheduleTaskController(classTaskService, schTaskService, scheduleConfigFacadeService, resTeacherService, adminClassService);
+        ScheduleTaskController controller = newController();
 
         ClassTaskDTO request = new ClassTaskDTO();
         request.setSemester("2025-2026-1");
@@ -202,7 +212,7 @@ class ScheduleTaskControllerTest {
 
     @Test
     void update_shouldModifyStandardTask() {
-        ScheduleTaskController controller = new ScheduleTaskController(classTaskService, schTaskService, scheduleConfigFacadeService, resTeacherService, adminClassService);
+        ScheduleTaskController controller = newController();
 
         ClassTaskDTO request = new ClassTaskDTO();
         request.setSemester("2025-2026-1");
@@ -239,7 +249,7 @@ class ScheduleTaskControllerTest {
 
     @Test
     void delete_shouldOnlyDeleteStandardTask() {
-        ScheduleTaskController controller = new ScheduleTaskController(classTaskService, schTaskService, scheduleConfigFacadeService, resTeacherService, adminClassService);
+        ScheduleTaskController controller = newController();
 
         SchTask task = new SchTask();
         task.setId(101L);
@@ -255,7 +265,7 @@ class ScheduleTaskControllerTest {
 
     @Test
     void createExecution_shouldDelegateToSchedulingService() {
-        ScheduleTaskController controller = new ScheduleTaskController(classTaskService, schTaskService, scheduleConfigFacadeService, resTeacherService, adminClassService);
+        ScheduleTaskController controller = newController();
         ServerResponse<?> expected = ServerResponse.ofSuccess(Map.of(
                 "runLogId", 9001L,
                 "taskCount", 10,
@@ -272,7 +282,7 @@ class ScheduleTaskControllerTest {
 
     @Test
     void arrange_shouldDirectlyReturnSchedulingServiceResponse() {
-        ScheduleTaskController controller = new ScheduleTaskController(classTaskService, schTaskService, scheduleConfigFacadeService, resTeacherService, adminClassService);
+        ScheduleTaskController controller = newController();
         ServerResponse<?> expected = ServerResponse.ofSuccess(Map.of(
                 "runLogId", 9002L,
                 "taskCount", 12,
@@ -289,7 +299,7 @@ class ScheduleTaskControllerTest {
 
     @Test
     void listExecutions_shouldReturnRecentArrangeLogs() {
-        ScheduleTaskController controller = new ScheduleTaskController(classTaskService, schTaskService, scheduleConfigFacadeService, resTeacherService, adminClassService);
+        ScheduleTaskController controller = newController();
         when(classTaskService.listRecentExecuteLogs("2025-2026-1", 8)).thenReturn(List.of());
 
         ServerResponse<?> response = controller.listExecutions("2025-2026-1", 8);
@@ -300,7 +310,7 @@ class ScheduleTaskControllerTest {
 
     @Test
     void executionDetail_shouldReturnRunSummaryAndFailureDetails() {
-        ScheduleTaskController controller = new ScheduleTaskController(classTaskService, schTaskService, scheduleConfigFacadeService, resTeacherService, adminClassService);
+        ScheduleTaskController controller = newController();
         ScheduleExecutionDetailVO detail = new ScheduleExecutionDetailVO();
         detail.setRunLogId(9001L);
         detail.setSemester("2025-2026-1");
@@ -315,7 +325,7 @@ class ScheduleTaskControllerTest {
 
     @Test
     void save_shouldRejectFixedTaskWhenTeacherTimeSlotIsForbidden() {
-        ScheduleTaskController controller = new ScheduleTaskController(classTaskService, schTaskService, scheduleConfigFacadeService, resTeacherService, adminClassService);
+        ScheduleTaskController controller = newController();
 
         ClassTaskDTO request = new ClassTaskDTO();
         request.setSemester("2025-2026-1");
@@ -346,7 +356,7 @@ class ScheduleTaskControllerTest {
 
     @Test
     void save_shouldRejectFixedTaskWhenClassTimeSlotIsForbidden() {
-        ScheduleTaskController controller = new ScheduleTaskController(classTaskService, schTaskService, scheduleConfigFacadeService, resTeacherService, adminClassService);
+        ScheduleTaskController controller = newController();
 
         ClassTaskDTO request = new ClassTaskDTO();
         request.setSemester("2025-2026-1");
@@ -385,5 +395,94 @@ class ScheduleTaskControllerTest {
                 .timeSlots(List.of())
                 .featureToggles(List.of())
                 .build();
+    }
+
+    /**
+     * 新建任务必须写入真实学期主键，而不是 0。
+     */
+    @Test
+    void save_shouldWriteResolvedTermIds() {
+        ScheduleTaskController controller = newController();
+        OrgTerm term = new OrgTerm();
+        term.setId(10L);
+        term.setSchoolYearId(5L);
+        term.setSemesterText("2025-2026-1");
+        when(orgTermService.getById(10L)).thenReturn(term);
+        when(schTaskService.save(any(SchTask.class))).thenReturn(true);
+
+        ClassTaskDTO request = buildTaskRequest();
+        request.setTermId(10L);
+        request.setSemester("2025-2026-1");
+
+        controller.save(request);
+
+        ArgumentCaptor<SchTask> captor = ArgumentCaptor.forClass(SchTask.class);
+        verify(schTaskService).save(captor.capture());
+        assertEquals(10L, captor.getValue().getTermId());
+        assertEquals(5L, captor.getValue().getSchoolYearId());
+        assertTrue(captor.getValue().getRemark().contains("semester=2025-2026-1"));
+    }
+
+    /**
+     * 未携带学期时回退当前学期，避免再次写入 0。
+     */
+    @Test
+    void save_shouldFallbackToCurrentTermWhenSemesterMissing() {
+        ScheduleTaskController controller = newController();
+        OrgTerm current = new OrgTerm();
+        current.setId(11L);
+        current.setSchoolYearId(5L);
+        current.setSemesterText("2025-2026-2");
+        when(orgTermService.getCurrentTerm()).thenReturn(current);
+        when(schTaskService.save(any(SchTask.class))).thenReturn(true);
+
+        ClassTaskDTO request = buildTaskRequest();
+        request.setSemester(null);
+
+        controller.save(request);
+
+        ArgumentCaptor<SchTask> captor = ArgumentCaptor.forClass(SchTask.class);
+        verify(schTaskService).save(captor.capture());
+        assertEquals(11L, captor.getValue().getTermId());
+        assertTrue(captor.getValue().getRemark().contains("semester=2025-2026-2"));
+    }
+
+    /**
+     * 学期下拉来自学期档案：未建任务的学期也要出现，停用学期由查询条件排除。
+     */
+    @Test
+    void listSemesters_shouldReadFromTermArchive() {
+        ScheduleTaskController controller = newController();
+        OrgTerm first = new OrgTerm();
+        first.setId(10L);
+        first.setSemesterText("2025-2026-1");
+        OrgTerm second = new OrgTerm();
+        second.setId(12L);
+        second.setSemesterText("2026-2027-1");
+        when(orgTermService.list(any(Wrapper.class))).thenReturn(List.of(first, second));
+
+        ServerResponse<?> response = controller.listSemesters();
+
+        @SuppressWarnings("unchecked")
+        Set<String> semesters = (Set<String>) response.getData();
+        assertEquals(List.of("2025-2026-1", "2026-2027-1"), List.copyOf(semesters));
+    }
+
+    private ClassTaskDTO buildTaskRequest() {
+        ClassTaskDTO request = new ClassTaskDTO();
+        request.setSemester("2025-2026-1");
+        request.setGradeNo("G1");
+        request.setClassNo("C1");
+        request.setCourseNo("K1");
+        request.setCourseName("数学");
+        request.setTeacherNo("T1");
+        request.setTeacherName("张老师");
+        request.setStudentNum(40);
+        request.setWeeksNumber(4);
+        request.setWeeksSum(20);
+        request.setIsFix("0");
+        request.setNeedContinuous(0);
+        request.setPriorityLevel(5);
+        return request;
     }
 }

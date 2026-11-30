@@ -21,6 +21,11 @@ public class ClassTaskDTO implements Serializable {
     private String semester;
 
     /**
+     * 学期主键，前端下拉选择后传入；为空时按学期文本或当前学期解析。
+     */
+    private Long termId;
+
+    /**
      * 年级
      */
     private String gradeNo;

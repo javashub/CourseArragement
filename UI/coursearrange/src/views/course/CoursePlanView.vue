@@ -363,7 +363,14 @@
         <el-form :model="taskForm" label-position="top">
           <div class="form-grid compact-form-grid--two">
             <el-form-item label="学期">
-              <el-input v-model="taskForm.semester" placeholder="例如 2025-2026-1" />
+              <el-select v-model="taskForm.semester" filterable placeholder="选择学期，例如 2025-2026-1">
+                <el-option
+                  v-for="item in termOptions"
+                  :key="item.id"
+                  :label="`${item.semesterText} ${item.termName}`"
+                  :value="item.semesterText"
+                />
+              </el-select>
             </el-form-item>
             <el-form-item label="年级编号">
               <el-input v-model="taskForm.gradeNo" placeholder="例如 2024、02" />
@@ -593,6 +600,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import PageHeader from '@/components/PageHeader.vue';
+import { fetchTermList } from '@/api/modules/system';
 import { fetchCoursePage, fetchTeacherPage } from '@/api/modules/base';
 import { getErrorMessage } from '@/utils/http';
 import { fetchScheduleConfig } from '@/api/modules/system';
@@ -611,6 +619,8 @@ import {
 } from '@/api/modules/course';
 
 const semesters = ref([]);
+/** 学期档案选项：semesterText → termId，提交任务时带上主键 */
+const termOptions = ref([]);
 const selectedSemester = ref('');
 const router = useRouter();
 const arranging = ref(false);
@@ -892,9 +902,26 @@ function createTaskForm() {
 async function loadSemesters() {
   const response = await fetchSemesterList();
   semesters.value = [...(response.data || [])].sort().reverse();
+  // 学期档案用于把学期文本映射回主键；接口异常时不影响页面其它部分
+  try {
+    const termRes = await fetchTermList({ status: 1 });
+    termOptions.value = termRes.data || [];
+  } catch (error) {
+    termOptions.value = [];
+  }
   if (!selectedSemester.value) {
     selectedSemester.value = semesters.value[0] || '2025-2026-1';
   }
+}
+
+/**
+ * 把学期文本映射为学期主键。
+ * @param {string} semesterText 学期文本
+ * @returns {number|null} 学期 id
+ */
+function resolveTermId(semesterText) {
+  const matched = termOptions.value.find((item) => item.semesterText === semesterText);
+  return matched ? matched.id : null;
 }
 
 async function loadClassOptions() {
@@ -1183,6 +1210,7 @@ async function submitTask() {
     await createClassTask({
       ...taskForm.value,
       semester,
+      termId: resolveTermId(semester),
       courseNo,
       courseName,
       teacherNo,

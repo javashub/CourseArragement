@@ -7,6 +7,8 @@ import com.lyk.coursearrange.common.ServerResponse;
 import com.lyk.coursearrange.common.enums.ResultCode;
 import com.lyk.coursearrange.common.exception.BusinessException;
 import com.lyk.coursearrange.entity.request.ClassTaskDTO;
+import com.lyk.coursearrange.organization.entity.OrgTerm;
+import com.lyk.coursearrange.organization.service.OrgTermService;
 import com.lyk.coursearrange.resource.entity.ResTeacher;
 import com.lyk.coursearrange.resource.service.ResTeacherService;
 import com.lyk.coursearrange.resource.util.ClassForbiddenTimeSlotUtils;
@@ -22,6 +24,7 @@ import com.lyk.coursearrange.system.config.query.ConfigScopeQuery;
 import com.lyk.coursearrange.system.config.service.ScheduleConfigFacadeService;
 import com.lyk.coursearrange.system.config.vo.ScheduleConfigVO;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,6 +36,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -52,17 +56,20 @@ public class ScheduleTaskController {
     private final ScheduleConfigFacadeService scheduleConfigFacadeService;
     private final ResTeacherService resTeacherService;
     private final AdminClassService adminClassService;
+    private final OrgTermService orgTermService;
 
     public ScheduleTaskController(ClassTaskService classTaskService,
                                   SchTaskService schTaskService,
                                   ScheduleConfigFacadeService scheduleConfigFacadeService,
                                   ResTeacherService resTeacherService,
-                                  AdminClassService adminClassService) {
+                                  AdminClassService adminClassService,
+                                  OrgTermService orgTermService) {
         this.classTaskService = classTaskService;
         this.schTaskService = schTaskService;
         this.scheduleConfigFacadeService = scheduleConfigFacadeService;
         this.resTeacherService = resTeacherService;
         this.adminClassService = adminClassService;
+        this.orgTermService = orgTermService;
     }
 
     @GetMapping("/page")
@@ -234,6 +241,19 @@ public class ScheduleTaskController {
     }
 
     private Set<String> listStandardSemesters() {
+        // 学期下拉以学期档案为准：未建任务的学期也要出现，停用学期不出现
+        List<OrgTerm> terms = orgTermService.list(new LambdaQueryWrapper<OrgTerm>()
+                .eq(OrgTerm::getStatus, 1)
+                .isNotNull(OrgTerm::getSemesterText)
+                .orderByDesc(OrgTerm::getIsCurrent)
+                .orderByDesc(OrgTerm::getStartDate));
+        if (!terms.isEmpty()) {
+            return terms.stream()
+                    .map(OrgTerm::getSemesterText)
+                    .filter(StringUtils::isNotBlank)
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+        }
+        // 学期档案为空时回退旧的备注解析，避免空库直接没有任何选项
         LambdaQueryWrapper<SchTask> wrapper = new LambdaQueryWrapper<SchTask>()
                 .eq(SchTask::getDeleted, 0)
                 .select(SchTask::getRemark)
@@ -351,14 +371,55 @@ public class ScheduleTaskController {
         return result;
     }
 
+    /**
+     * 解析任务所属学期。
+     * 顺序：termId → 学期文本 → 当前学期；都取不到时返回 null，由调用方写 0 兼容旧数据。
+     *
+     * @param request 任务请求
+     * @return 学期实体或 null
+     */
+    private OrgTerm resolveTerm(ClassTaskDTO request) {
+        if (request.getTermId() != null) {
+            OrgTerm term = orgTermService.getById(request.getTermId());
+            if (term != null) {
+                return term;
+            }
+        }
+        if (StringUtils.isNotBlank(request.getSemester())) {
+            OrgTerm term = orgTermService.getOne(new LambdaQueryWrapper<OrgTerm>()
+                    .eq(OrgTerm::getSemesterText, request.getSemester().trim())
+                    .last("LIMIT 1"), false);
+            if (term != null) {
+                return term;
+            }
+        }
+        return orgTermService.getCurrentTerm();
+    }
+
+    /**
+     * 决定写入备注的学期文本：请求带了就用请求的，否则用解析到的学期。
+     *
+     * @param request 任务请求
+     * @param term    解析到的学期
+     * @return 学期文本
+     */
+    private String resolveSemesterText(ClassTaskDTO request, OrgTerm term) {
+        if (StringUtils.isNotBlank(request.getSemester())) {
+            return request.getSemester().trim();
+        }
+        return term == null ? "" : term.getSemesterText();
+    }
+
     private SchTask buildStandardTask(ClassTaskDTO request, SchTask task) {
         int needContinuous = request.getNeedContinuous() != null && request.getNeedContinuous() == 1 ? 1 : 0;
         int continuousSize = needContinuous == 1
                 ? Math.max(2, request.getContinuousSize() == null ? 2 : request.getContinuousSize())
                 : 1;
         task.setTaskCode(ScheduleTaskMetaUtils.buildTaskCode(request));
-        task.setSchoolYearId(0L);
-        task.setTermId(0L);
+        // 学期主键来自学期档案：优先 termId，其次学期文本，最后回退当前学期，避免再写 0
+        OrgTerm term = resolveTerm(request);
+        task.setSchoolYearId(term == null || term.getSchoolYearId() == null ? 0L : term.getSchoolYearId());
+        task.setTermId(term == null ? 0L : term.getId());
         task.setStageId(0L);
         task.setCourseId(0L);
         task.setTeacherId(0L);
@@ -378,7 +439,7 @@ public class ScheduleTaskController {
         task.setTaskStatus("PENDING");
         task.setSourceType("MANUAL");
         task.setStatus(1);
-        task.setRemark("semester=" + ScheduleTaskMetaUtils.safe(request.getSemester())
+        task.setRemark("semester=" + ScheduleTaskMetaUtils.safe(resolveSemesterText(request, term))
                 + ",classNo=" + ScheduleTaskMetaUtils.safe(request.getClassNo())
                 + ",courseNo=" + ScheduleTaskMetaUtils.safe(request.getCourseNo())
                 + ",teacherNo=" + ScheduleTaskMetaUtils.safe(request.getTeacherNo())

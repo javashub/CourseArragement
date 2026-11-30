@@ -41,6 +41,20 @@
       >
         <el-option v-for="item in stages" :key="item.id" :label="item.stageName" :value="item.id" />
       </el-select>
+      <el-select
+        v-model="scope.termId"
+        clearable
+        placeholder="全部学期"
+        class="scope-bar__select"
+        @change="handleScopeChange"
+      >
+        <el-option
+          v-for="item in terms"
+          :key="item.id"
+          :label="item.semesterText"
+          :value="item.id"
+        />
+      </el-select>
       <span class="scope-bar__inherit">
         <i class="scope-bar__dot"></i>
         生效来源：<b>{{ resolvedScopeText }}</b>
@@ -124,6 +138,7 @@ import {
   fetchRuleTimeSlots,
   fetchScheduleRuleList,
   fetchStageList,
+  fetchTermList,
   fetchTimeSlotGroups,
   saveFeatureToggles,
   saveScheduleConfig,
@@ -152,6 +167,7 @@ const dialogSubmitting = ref(false);
 const campuses = ref([]);
 const colleges = ref([]);
 const stages = ref([]);
+const terms = ref([]);
 const profiles = ref([]);
 const groups = ref([]);
 const activeRuleId = ref(null);
@@ -159,7 +175,8 @@ const activeRuleId = ref(null);
 const scope = reactive({
   campusId: null,
   collegeId: null,
-  stageId: null
+  stageId: null,
+  termId: null
 });
 
 const ruleForm = reactive(createDefaultRuleFormData());
@@ -238,14 +255,20 @@ function scopeParams() {
   return {
     campusId: scope.campusId ?? undefined,
     collegeId: scope.collegeId ?? undefined,
-    stageId: scope.stageId ?? undefined
+    stageId: scope.stageId ?? undefined,
+    termId: scope.termId ?? undefined
   };
 }
 
 async function loadScopeOptions() {
-  const [campusRes, stageRes] = await Promise.all([fetchCampusList(), fetchStageList()]);
+  const [campusRes, stageRes, termRes] = await Promise.all([
+    fetchCampusList(),
+    fetchStageList(),
+    fetchTermList({ status: 1 })
+  ]);
   campuses.value = campusRes.data || [];
   stages.value = stageRes.data || [];
+  terms.value = termRes.data || [];
   await loadCollegeOptions();
 }
 
@@ -287,9 +310,10 @@ async function loadRuleDetail(ruleId) {
     fetchRuleTimeSlots(ruleId),
     fetchTimeSlotGroups(ruleId),
     fetchEffectiveScheduleConfig({
-      campusId: profile?.campusId ?? undefined,
-      collegeId: profile?.collegeId ?? undefined,
-      stageId: profile?.stageId ?? undefined
+      campusId: profile?.campusId ?? scope.campusId ?? undefined,
+      collegeId: profile?.collegeId ?? scope.collegeId ?? undefined,
+      stageId: profile?.stageId ?? scope.stageId ?? undefined,
+      termId: scope.termId ?? undefined
     })
   ]);
 
@@ -459,6 +483,7 @@ async function submitDialog() {
       campusId: scope.campusId ?? null,
       collegeId: scope.collegeId ?? null,
       stageId: scope.stageId ?? null,
+      termId: scope.termId ?? null,
       isDefault: profiles.value.length === 0 ? 1 : 0,
       status: 1,
       weekDays: base?.weekDays ?? 5,
@@ -556,7 +581,8 @@ async function saveAll() {
       id: activeRuleId.value,
       campusId: ruleForm.campusId ?? scope.campusId ?? null,
       collegeId: ruleForm.collegeId ?? scope.collegeId ?? null,
-      stageId: ruleForm.stageId ?? scope.stageId ?? null
+      stageId: ruleForm.stageId ?? scope.stageId ?? null,
+      termId: ruleForm.termId ?? scope.termId ?? null
     });
     const savedRule = ruleResponse.data || ruleForm;
 
@@ -576,7 +602,8 @@ async function saveAll() {
           status: 1,
           campusId: ruleForm.campusId ?? scope.campusId ?? null,
           collegeId: ruleForm.collegeId ?? scope.collegeId ?? null,
-          stageId: ruleForm.stageId ?? scope.stageId ?? null
+          stageId: ruleForm.stageId ?? scope.stageId ?? null,
+          termId: ruleForm.termId ?? scope.termId ?? null
         }));
       await saveFeatureToggles({ items });
     }

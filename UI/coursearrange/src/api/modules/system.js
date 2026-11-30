@@ -68,6 +68,82 @@ export function fetchRegionPage(params = {}) {
  * 查询某个行政区划的直属下级列表，供级联选择复用。
  * @param {string} parentCode 父级区划代码，省级传 '0'
  */
+/**
+ * 学年列表，附带学期数与任务数。
+ * @returns {Promise} 学年列表
+ */
+export function fetchSchoolYearList() {
+  return request.get('/organization/school-years');
+}
+
+/**
+ * 保存学年（新增或更新）。
+ * @param {Object} data 学年请求体
+ * @returns {Promise} 保存后的学年
+ */
+export function saveSchoolYear(data) {
+  if (data?.id) {
+    return request.put(`/organization/school-years/${data.id}`, data);
+  }
+  return request.post('/organization/school-years', data);
+}
+
+/**
+ * 删除学年，仍挂有学期时后端会拒绝。
+ * @param {number|string} id 学年 id
+ * @returns {Promise} 删除结果
+ */
+export function deleteSchoolYear(id) {
+  return request.delete(`/organization/school-years/${id}`);
+}
+
+/**
+ * 学期列表。
+ * @param {Object} params 过滤条件：schoolYearId / status
+ * @returns {Promise} 学期列表
+ */
+export function fetchTermList(params = {}) {
+  return request.get('/organization/terms', { params });
+}
+
+/**
+ * 当前学期。
+ * @returns {Promise} 当前学期，未设置时 data 为 null
+ */
+export function fetchCurrentTerm() {
+  return request.get('/organization/terms/current');
+}
+
+/**
+ * 保存学期（新增或更新）。
+ * @param {Object} data 学期请求体
+ * @returns {Promise} 保存后的学期
+ */
+export function saveTerm(data) {
+  if (data?.id) {
+    return request.put(`/organization/terms/${data.id}`, data);
+  }
+  return request.post('/organization/terms', data);
+}
+
+/**
+ * 删除学期，当前学期或仍有任务时后端会拒绝。
+ * @param {number|string} id 学期 id
+ * @returns {Promise} 删除结果
+ */
+export function deleteTerm(id) {
+  return request.delete(`/organization/terms/${id}`);
+}
+
+/**
+ * 设为当前学期。
+ * @param {number|string} id 学期 id
+ * @returns {Promise} 设置后的学期
+ */
+export function setCurrentTerm(id) {
+  return request.post(`/organization/terms/${id}/current`);
+}
+
 export function fetchRegionChildren(parentCode) {
   return request.get('/organization/regions/children', { params: { parentCode } });
 }
