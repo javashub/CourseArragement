@@ -25,14 +25,16 @@ public class SchedulePlanController {
 
     @GetMapping("/by-class")
     public ServerResponse<?> byClass(@RequestParam String classNo,
+                                     @RequestParam(required = false) Long termId,
                                      @RequestParam(required = false) String semester) {
-        return coursePlanService.queryCoursePlanByClassNo(classNo, semester);
+        return coursePlanService.queryCoursePlanByClassNo(classNo, termId, semester);
     }
 
     @GetMapping("/by-teacher")
     public ServerResponse<?> byTeacher(@RequestParam String teacherNo,
+                                       @RequestParam(required = false) Long termId,
                                        @RequestParam(required = false) String semester) {
-        return coursePlanService.queryCoursePlanByTeacherNo(teacherNo, semester);
+        return coursePlanService.queryCoursePlanByTeacherNo(teacherNo, termId, semester);
     }
 
     @PostMapping("/adjust")
@@ -41,10 +43,11 @@ public class SchedulePlanController {
     }
 
     @GetMapping("/adjust-logs")
-    public ServerResponse<?> adjustLogs(@RequestParam(required = false) String semester,
+    public ServerResponse<?> adjustLogs(@RequestParam(required = false) Long termId,
+                                        @RequestParam(required = false) String semester,
                                         @RequestParam(required = false) String classNo,
                                         @RequestParam(required = false) String teacherNo,
                                         @RequestParam(defaultValue = "10") Integer limit) {
-        return ServerResponse.ofSuccess(coursePlanService.listRecentAdjustLogs(semester, classNo, teacherNo, limit));
+        return ServerResponse.ofSuccess(coursePlanService.listRecentAdjustLogs(termId, semester, classNo, teacherNo, limit));
     }
 }

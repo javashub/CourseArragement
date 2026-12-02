@@ -24,6 +24,9 @@ public class SchScheduleRunLog extends BaseEntity {
 
     private Long termId;
 
+    /** 所属学年ID。 */
+    private Long schoolYearId;
+
     private Long campusId;
 
     private Long collegeId;

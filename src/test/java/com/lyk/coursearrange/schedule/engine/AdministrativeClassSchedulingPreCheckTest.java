@@ -5,6 +5,8 @@ import com.lyk.coursearrange.common.exception.BusinessException;
 import com.lyk.coursearrange.schedule.engine.model.SchedulingTask;
 import com.lyk.coursearrange.schedule.entity.SchScheduleRunLog;
 import com.lyk.coursearrange.schedule.entity.SchTask;
+import com.lyk.coursearrange.organization.entity.OrgTerm;
+import com.lyk.coursearrange.schedule.support.AcademicPeriodResolver;
 import com.lyk.coursearrange.service.impl.ClassTaskServiceImpl;
 import com.lyk.coursearrange.system.config.entity.CfgScheduleRule;
 import com.lyk.coursearrange.system.config.entity.CfgTimeSlot;
@@ -121,6 +123,14 @@ class AdministrativeClassSchedulingPreCheckTest {
     @Test
     void classScheduling_shouldFailBeforeSchedulingEngineWhenPreCheckFindsTeacherConflict() {
         ClassTaskServiceImpl service = new ClassTaskServiceImpl();
+        OrgTerm term = new OrgTerm();
+        term.setId(10L);
+        term.setSchoolYearId(5L);
+        term.setSemesterText("2026-2027-1");
+        AcademicPeriodResolver resolver = org.mockito.Mockito.mock(AcademicPeriodResolver.class);
+        org.mockito.Mockito.when(resolver.require(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(term);
+        ReflectionTestUtils.setField(service, "academicPeriodResolver", resolver);
         ReflectionTestUtils.setField(service, "schTaskService", schTaskService);
         ReflectionTestUtils.setField(service, "scheduleConfigFacadeService", scheduleConfigFacadeService);
         ReflectionTestUtils.setField(service, "schScheduleRunLogService", schScheduleRunLogService);
@@ -140,7 +150,7 @@ class AdministrativeClassSchedulingPreCheckTest {
         });
 
         BusinessException exception = assertThrows(BusinessException.class,
-                () -> service.classScheduling("2026-2027-1"));
+                () -> service.classScheduling(10L, "2026-2027-1"));
 
         assertTrue(exception.getMessage().contains("排课前校验失败"));
         verify(schedulingEngine, never()).execute(any());

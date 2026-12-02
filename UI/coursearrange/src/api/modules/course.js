@@ -31,10 +31,11 @@ export function fetchSemesterList() {
 }
 
 export function fetchClassTaskPage(page = 1, semester, limit = 10, filters = {}) {
-  const { classNo, teacherNo, courseNo } = filters || {};
+  const { classNo, teacherNo, courseNo, termId } = filters || {};
   return request.get('/schedule/tasks/page', {
     params: {
       semester,
+      termId,
       pageNum: page,
       pageSize: limit,
       classNo,
@@ -60,10 +61,10 @@ export function deleteStandardClassTask(id) {
   return request.delete(`/schedule/tasks/standard/${id}`);
 }
 
-export function arrangeClassTask(semester) {
+export function arrangeClassTask(semester, termId = null) {
   return request.post('/schedule/tasks/executions', null, {
     timeout: 180000,
-    params: { semester }
+    params: { semester, termId }
   });
 }
 
@@ -131,17 +132,17 @@ export function fetchClassOptions(gradeNo = '') {
 }
 
 export function fetchCoursePlanByClassNo(classNo, options = {}) {
-  const { semester, ...rest } = options || {};
+  const { semester, termId, ...rest } = options || {};
   return request.get('/schedule/plans/by-class', {
-    params: { classNo, semester },
+    params: { classNo, semester, termId },
     ...rest
   });
 }
 
 export function fetchCoursePlanByTeacherNo(teacherNo, options = {}) {
-  const { semester, ...rest } = options || {};
+  const { semester, termId, ...rest } = options || {};
   return request.get('/schedule/plans/by-teacher', {
-    params: { teacherNo, semester },
+    params: { teacherNo, semester, termId },
     ...rest
   });
 }

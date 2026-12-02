@@ -8,6 +8,8 @@ import com.lyk.coursearrange.dashboard.vo.DashboardResourceCountsVO;
 import com.lyk.coursearrange.dashboard.vo.DashboardTaskStatsVO;
 import com.lyk.coursearrange.dashboard.vo.DashboardTimetableItemVO;
 import com.lyk.coursearrange.dashboard.vo.DashboardTodayTimetableVO;
+import com.lyk.coursearrange.organization.entity.OrgTerm;
+import com.lyk.coursearrange.organization.service.OrgTermService;
 import com.lyk.coursearrange.resource.entity.ResClassroom;
 import com.lyk.coursearrange.resource.service.ResClassroomService;
 import com.lyk.coursearrange.resource.service.ResTeacherService;
@@ -41,7 +43,9 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -57,6 +61,8 @@ import static org.mockito.Mockito.when;
 class DashboardOverviewServiceTest {
 
     private static final String SEMESTER = "2025-2026-1";
+    private static final Long TERM_ID = 10L;
+    private static final Long SCHOOL_YEAR_ID = 5L;
     private static final String REMARK_CLASS_1 =
             "semester=2025-2026-1,classNo=C1,courseNo=K1,teacherNo=T1,gradeNo=G1,courseName=数学,teacherName=张老师";
     private static final String REMARK_CLASS_2 =
@@ -84,6 +90,11 @@ class DashboardOverviewServiceTest {
     private ResClassroomService resClassroomService;
     @Mock
     private CfgTimeSlotService cfgTimeSlotService;
+    @Mock
+    private OrgTermService orgTermService;
+
+    /** 测试用当前学期。 */
+    private OrgTerm term;
 
     private DashboardOverviewServiceImpl service;
     private int todayWeekday;
@@ -99,7 +110,14 @@ class DashboardOverviewServiceTest {
                 adminClassService,
                 resTeacherService,
                 resClassroomService,
-                cfgTimeSlotService);
+                cfgTimeSlotService,
+                orgTermService);
+        term = new OrgTerm();
+        term.setId(TERM_ID);
+        term.setSchoolYearId(SCHOOL_YEAR_ID);
+        term.setSemesterText(SEMESTER);
+        org.mockito.Mockito.lenient().when(orgTermService.getCurrentTerm()).thenReturn(term);
+        org.mockito.Mockito.lenient().when(orgTermService.getById(TERM_ID)).thenReturn(term);
         todayWeekday = LocalDate.now().getDayOfWeek().getValue();
     }
 
@@ -115,9 +133,7 @@ class DashboardOverviewServiceTest {
         latestRun.setId(900L);
         latestRun.setRemark(SEMESTER);
 
-        when(schTaskService.list(any(Wrapper.class)))
-                .thenReturn(List.of(task1))
-                .thenReturn(List.of(task1, task3));
+        when(schTaskService.list(any(Wrapper.class))).thenReturn(List.of(task1, task3));
         when(schTaskService.count(any(Wrapper.class))).thenReturn(4L);
         when(schScheduleResultService.list(any(Wrapper.class)))
                 .thenReturn(List.of(completed1, completed2))
@@ -143,7 +159,7 @@ class DashboardOverviewServiceTest {
         when(adminClassService.countActiveClasses()).thenReturn(2L);
         when(resClassroomService.count(any(Wrapper.class))).thenReturn(4L);
 
-        DashboardOverviewVO overview = service.getOverview(null);
+        DashboardOverviewVO overview = service.getOverview(null, null, null);
 
         assertEquals(SEMESTER, overview.getSemester());
 
@@ -188,13 +204,15 @@ class DashboardOverviewServiceTest {
 
     @Test
     void getOverview_shouldDegradeToEmptyStateWithoutSemesterAndData() {
+        // 学期档案未设置当前学期，且没有任何任务与课表，才应降级为空口径
+        when(orgTermService.getCurrentTerm()).thenReturn(null);
         when(schTaskService.list(any(Wrapper.class))).thenReturn(List.of());
         when(schScheduleResultService.list(any(Wrapper.class))).thenReturn(List.of());
         when(resTeacherService.count(any(Wrapper.class))).thenReturn(0L);
         when(adminClassService.countActiveClasses()).thenReturn(0L);
         when(resClassroomService.count(any(Wrapper.class))).thenReturn(0L);
 
-        DashboardOverviewVO overview = service.getOverview(null);
+        DashboardOverviewVO overview = service.getOverview(null, null, null);
 
         assertEquals("", overview.getSemester());
         assertEquals(0, overview.getTaskStats().getTotal());
@@ -214,7 +232,7 @@ class DashboardOverviewServiceTest {
         when(schTaskService.count(any(Wrapper.class))).thenReturn(2L);
         when(schScheduleResultService.list(any(Wrapper.class))).thenReturn(List.of(completed1));
 
-        DashboardTaskStatsVO stats = service.buildTaskStats(SEMESTER, Map.of(3L, 1));
+        DashboardTaskStatsVO stats = service.buildTaskStats(term, Map.of(3L, 1));
 
         assertEquals(2, stats.getTotal());
         assertEquals(1, stats.getCompleted());
@@ -223,18 +241,51 @@ class DashboardOverviewServiceTest {
     }
 
     @Test
-    void resolveCurrentSemester_shouldReadLatestStandardTaskRemark() {
-        when(schTaskService.list(any(Wrapper.class))).thenReturn(List.of(task(1L, "TASK-1", REMARK_CLASS_1)));
+    void getOverview_shouldUseExplicitTermWhenProvided() {
+        OrgTerm explicit = new OrgTerm();
+        explicit.setId(11L);
+        explicit.setSchoolYearId(5L);
+        explicit.setSemesterText("2025-2026-2");
+        when(orgTermService.getById(11L)).thenReturn(explicit);
+        when(schTaskService.list(any(Wrapper.class))).thenReturn(List.of());
+        when(schTaskService.count(any(Wrapper.class))).thenReturn(0L);
+        when(schScheduleResultService.list(any(Wrapper.class))).thenReturn(List.of());
 
-        assertEquals(SEMESTER, service.resolveCurrentSemester());
+        DashboardOverviewVO overview = service.getOverview(null, 11L, null);
+
+        assertEquals("2025-2026-2", overview.getSemester());
+        assertFalse(overview.isSemesterFallback());
     }
 
     @Test
-    void resolveCurrentSemester_shouldFallbackToScheduleResultWhenTasksMissing() {
+    void resolveCurrentPeriod_shouldReadCurrentTermFromArchive() {
+        DashboardOverviewServiceImpl.CurrentPeriod period = service.resolveCurrentPeriod(null, null);
+
+        assertSame(term, period.term());
+        assertFalse(period.fallback());
+    }
+
+    @Test
+    void resolveCurrentPeriod_shouldFallbackToTaskTermWhenArchiveHasNoCurrent() {
+        when(orgTermService.getCurrentTerm()).thenReturn(null);
+        when(schTaskService.list(any(Wrapper.class))).thenReturn(List.of(task(1L, "TASK-1", REMARK_CLASS_1)));
+
+        DashboardOverviewServiceImpl.CurrentPeriod period = service.resolveCurrentPeriod(null, null);
+
+        assertEquals(TERM_ID, period.term().getId());
+        assertTrue(period.fallback());
+    }
+
+    @Test
+    void resolveCurrentPeriod_shouldFallbackToResultTermWhenTasksMissing() {
+        when(orgTermService.getCurrentTerm()).thenReturn(null);
         when(schTaskService.list(any(Wrapper.class))).thenReturn(List.of());
         when(schScheduleResultService.list(any(Wrapper.class))).thenReturn(List.of(result(11L, 1L, 1, 1, 5L)));
 
-        assertEquals(SEMESTER, service.resolveCurrentSemester());
+        DashboardOverviewServiceImpl.CurrentPeriod period = service.resolveCurrentPeriod(null, null);
+
+        assertEquals(TERM_ID, period.term().getId());
+        assertTrue(period.fallback());
     }
 
     @Test
@@ -251,7 +302,7 @@ class DashboardOverviewServiceTest {
         when(resClassroomService.listByIds(ArgumentMatchers.<Long>anyCollection()))
                 .thenReturn(List.of(classroom(5L, "R101")));
 
-        DashboardTodayTimetableVO timetable = service.buildTodayTimetable(SEMESTER, null);
+        DashboardTodayTimetableVO timetable = service.buildTodayTimetable(term, null);
 
         assertEquals("C1", timetable.getClassNo());
         assertEquals(1, timetable.getItems().size());
@@ -269,7 +320,7 @@ class DashboardOverviewServiceTest {
         when(resClassroomService.listByIds(ArgumentMatchers.<Long>anyCollection()))
                 .thenReturn(List.of(classroom(6L, "R102")));
 
-        DashboardTodayTimetableVO timetable = service.buildTodayTimetable(SEMESTER, " C2 ");
+        DashboardTodayTimetableVO timetable = service.buildTodayTimetable(term, " C2 ");
 
         assertEquals("C2", timetable.getClassNo());
         assertEquals(1, timetable.getItems().size());
@@ -284,7 +335,7 @@ class DashboardOverviewServiceTest {
     void buildTodayTimetable_shouldReturnEmptyItemsWhenNoLessonToday() {
         when(schScheduleResultService.list(any(Wrapper.class))).thenReturn(List.of());
 
-        DashboardTodayTimetableVO timetable = service.buildTodayTimetable(SEMESTER, null);
+        DashboardTodayTimetableVO timetable = service.buildTodayTimetable(term, null);
 
         assertNull(timetable.getClassNo());
         assertTrue(timetable.getItems().isEmpty());
@@ -300,7 +351,7 @@ class DashboardOverviewServiceTest {
                 detail(3L, SchedulingFailureCode.TEACHER_CONFLICT),
                 detail(4L, SchedulingFailureCode.NO_AVAILABLE_TIME_SLOT)));
 
-        Map<Long, Integer> counts = service.loadConflictCountsByTask(SEMESTER);
+        Map<Long, Integer> counts = service.loadConflictCountsByTask(term);
 
         assertEquals(1, counts.size());
         assertEquals(2, counts.get(3L));
@@ -317,7 +368,7 @@ class DashboardOverviewServiceTest {
                 .thenReturn(List.of(adminClass("C1", "2024级软件工程1班")));
         when(sysUserService.listByIds(ArgumentMatchers.<Long>anyCollection())).thenReturn(List.of(operator(910001L, "系统管理员")));
 
-        List<DashboardRecentAdjustmentVO> adjustments = service.buildRecentAdjustments(SEMESTER);
+        List<DashboardRecentAdjustmentVO> adjustments = service.buildRecentAdjustments(term);
 
         assertEquals(1, adjustments.size());
         DashboardRecentAdjustmentVO adjustment = adjustments.get(0);
@@ -333,6 +384,8 @@ class DashboardOverviewServiceTest {
         task.setId(id);
         task.setTaskCode(taskCode);
         task.setRemark(remark);
+        task.setTermId(TERM_ID);
+        task.setSchoolYearId(SCHOOL_YEAR_ID);
         task.setTaskStatus("PENDING");
         task.setUpdatedAt(LocalDateTime.of(2026, 11, 20, 9, 0));
         return task;
@@ -346,6 +399,8 @@ class DashboardOverviewServiceTest {
         result.setPeriodNo(periodNo);
         result.setClassroomId(classroomId);
         result.setRemark(SEMESTER);
+        result.setTermId(TERM_ID);
+        result.setSchoolYearId(SCHOOL_YEAR_ID);
         return result;
     }
 

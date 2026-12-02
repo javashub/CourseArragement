@@ -235,6 +235,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue';
+import { useAcademicPeriodStore } from '@/stores/academicPeriod';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { useAuthStore } from '@/stores/auth';
@@ -264,6 +265,8 @@ const loading = ref(false);
 const planLoadError = ref('');
 const viewMode = ref('class');
 const selectedSemester = ref('');
+// 顶栏学年学期切换器：课表默认跟随其学期
+const periodStore = useAcademicPeriodStore();
 const selectedClassNo = ref('');
 const selectedTeacherNo = ref('');
 const semesterOptions = ref([]);
@@ -434,6 +437,9 @@ async function loadClassOptions() {
 async function loadSemesterOptions() {
   const response = await fetchSemesterList();
   semesterOptions.value = [...(response.data || [])].sort().reverse();
+  if (!selectedSemester.value) {
+    selectedSemester.value = periodStore.currentTerm?.semesterText || semesterOptions.value[0] || '';
+  }
 }
 
 async function loadTeacherOptions() {
@@ -458,8 +464,8 @@ async function loadCoursePlan() {
   planLoadError.value = '';
   try {
     const response = viewMode.value === 'class'
-      ? await fetchCoursePlanByClassNo(selectedClassNo.value, { semester: selectedSemester.value, meta: { silentError: true } })
-      : await fetchCoursePlanByTeacherNo(selectedTeacherNo.value, { semester: selectedSemester.value, meta: { silentError: true } });
+      ? await fetchCoursePlanByClassNo(selectedClassNo.value, { semester: selectedSemester.value, termId: periodStore.termId, meta: { silentError: true } })
+      : await fetchCoursePlanByTeacherNo(selectedTeacherNo.value, { semester: selectedSemester.value, termId: periodStore.termId, meta: { silentError: true } });
     planList.value = response.data || [];
     await loadAdjustLogs();
   } catch (error) {
@@ -478,6 +484,7 @@ async function loadCoursePlan() {
 async function loadAdjustLogs() {
   const response = await fetchCoursePlanAdjustLogs({
     semester: selectedSemester.value || undefined,
+    termId: periodStore.termId || undefined,
     classNo: viewMode.value === 'class' ? selectedClassNo.value : undefined,
     teacherNo: viewMode.value === 'teacher' ? selectedTeacherNo.value : undefined,
     limit: 10
@@ -588,6 +595,15 @@ async function applyRouteQuery() {
   const nextView = route.query.view === 'teacher' ? 'teacher' : 'class';
   viewMode.value = nextView;
   selectedSemester.value = typeof route.query.semester === 'string' ? route.query.semester : '';
+  // 路由没带学期时跟随顶栏学期，避免进来是空状态
+  if (!selectedSemester.value) {
+    selectedSemester.value = periodStore.currentTerm?.semesterText || semesterOptions.value[0] || '';
+  }
+  if (selectedSemester.value) {
+    periodStore.setTerm(semesterOptions.value.includes(selectedSemester.value)
+      ? periodStore.currentTerm?.id ?? periodStore.termId
+      : periodStore.termId);
+  }
   selectedClassNo.value = nextView === 'class' && typeof route.query.classNo === 'string' ? route.query.classNo : '';
   selectedTeacherNo.value = nextView === 'teacher' && typeof route.query.teacherNo === 'string' ? route.query.teacherNo : '';
   if (currentTarget.value) await loadCoursePlan();

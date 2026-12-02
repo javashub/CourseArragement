@@ -92,6 +92,7 @@
 
         <div class="layout-tools">
           <span class="tool-divider" aria-hidden="true" />
+          <AcademicPeriodSwitcher />
           <ThemeSwitcher />
           <AccountMenu />
         </div>
@@ -139,6 +140,7 @@ import {
   UserFilled
 } from '@element-plus/icons-vue';
 import AccountMenu from '@/components/AccountMenu.vue';
+import AcademicPeriodSwitcher from '@/components/AcademicPeriodSwitcher.vue';
 import ThemeSwitcher from '@/components/ThemeSwitcher.vue';
 import TabBar from '@/layouts/TabBar.vue';
 import TopNav from '@/layouts/TopNav.vue';

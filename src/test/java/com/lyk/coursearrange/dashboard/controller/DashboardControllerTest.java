@@ -33,9 +33,9 @@ class DashboardControllerTest {
         DashboardController controller = new DashboardController(dashboardOverviewService);
         DashboardOverviewVO overview = new DashboardOverviewVO();
         overview.setSemester("2025-2026-1");
-        when(dashboardOverviewService.getOverview(null)).thenReturn(overview);
+        when(dashboardOverviewService.getOverview(null, null, null)).thenReturn(overview);
 
-        ServerResponse<?> response = controller.overview(null);
+        ServerResponse<?> response = controller.overview(null, null, null);
 
         assertTrue(response.isSuccess());
         assertSame(overview, response.getData());
@@ -45,12 +45,12 @@ class DashboardControllerTest {
     void overview_shouldPassClassNoOverrideToService() {
         DashboardController controller = new DashboardController(dashboardOverviewService);
         DashboardOverviewVO overview = new DashboardOverviewVO();
-        when(dashboardOverviewService.getOverview("C2")).thenReturn(overview);
+        when(dashboardOverviewService.getOverview("C2", null, null)).thenReturn(overview);
 
-        ServerResponse<?> response = controller.overview("C2");
+        ServerResponse<?> response = controller.overview("C2", null, null);
 
         assertTrue(response.isSuccess());
-        verify(dashboardOverviewService).getOverview("C2");
+        verify(dashboardOverviewService).getOverview("C2", null, null);
     }
 
     @Test
@@ -69,7 +69,7 @@ class DashboardControllerTest {
 
     @Test
     void overview_shouldDeclareDashboardPermission() throws Exception {
-        Method method = DashboardController.class.getMethod("overview", String.class);
+        Method method = DashboardController.class.getMethod("overview", String.class, Long.class, String.class);
         SaCheckPermission permission = method.getAnnotation(SaCheckPermission.class);
 
         assertNotNull(permission);

@@ -19,6 +19,11 @@ public class DashboardOverviewVO {
      */
     private String semester = "";
 
+    /**
+     * 当前学期是否来自回退（学期档案未设置当前学期时，取最近任务或最近课表结果）。
+     */
+    private boolean semesterFallback = false;
+
     private DashboardTaskStatsVO taskStats = new DashboardTaskStatsVO();
 
     private List<DashboardRecentTaskVO> recentTasks = new ArrayList<>();

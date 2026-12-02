@@ -13,6 +13,8 @@ import com.lyk.coursearrange.resource.entity.ResClassroom;
 import com.lyk.coursearrange.resource.entity.ResTeacher;
 import com.lyk.coursearrange.resource.service.ResClassroomService;
 import com.lyk.coursearrange.resource.service.ResTeacherService;
+import com.lyk.coursearrange.organization.entity.OrgTerm;
+import com.lyk.coursearrange.organization.service.OrgTermService;
 import com.lyk.coursearrange.schedule.engine.model.SchedulingFailureCode;
 import com.lyk.coursearrange.schedule.engine.model.UnscheduledTaskDetail;
 import com.lyk.coursearrange.schedule.entity.SchScheduleAdjustLog;
@@ -47,8 +49,8 @@ import java.util.stream.Collectors;
  * 工作台总览服务实现。
  *
  * 数据口径说明：
- * 1. 学期、班级、课程、教师信息存在 sch_task.remark 的 key=value 元数据里（与排课主链保持一致）。
- * 2. sch_schedule_result.remark 存学期；今日课表与已排课表数都以该字段过滤。
+ * 1. 当前学期以学期档案（org_term.is_current）为准，档案缺失时才回退最近任务或最近课表结果。
+ * 2. 任务、课表结果、执行日志与调课日志都按 term_id 过滤，不再用 remark 里的学期文本。
  * 3. 冲突数取最近一次执行（sch_schedule_run_log）中原因码为教师/班级/教室冲突的失败任务数。
  * 4. 全程只读，不写 sch_task / sch_schedule_result / 调课日志。
  */
@@ -72,6 +74,7 @@ public class DashboardOverviewServiceImpl implements DashboardOverviewService {
     private final ResTeacherService resTeacherService;
     private final ResClassroomService resClassroomService;
     private final CfgTimeSlotService cfgTimeSlotService;
+    private final OrgTermService orgTermService;
 
     public DashboardOverviewServiceImpl(SchTaskService schTaskService,
                                         SchScheduleResultService schScheduleResultService,
@@ -82,7 +85,8 @@ public class DashboardOverviewServiceImpl implements DashboardOverviewService {
                                         AdminClassService adminClassService,
                                         ResTeacherService resTeacherService,
                                         ResClassroomService resClassroomService,
-                                        CfgTimeSlotService cfgTimeSlotService) {
+                                        CfgTimeSlotService cfgTimeSlotService,
+                                        OrgTermService orgTermService) {
         this.schTaskService = schTaskService;
         this.schScheduleResultService = schScheduleResultService;
         this.schScheduleAdjustLogService = schScheduleAdjustLogService;
@@ -93,53 +97,107 @@ public class DashboardOverviewServiceImpl implements DashboardOverviewService {
         this.resTeacherService = resTeacherService;
         this.resClassroomService = resClassroomService;
         this.cfgTimeSlotService = cfgTimeSlotService;
+        this.orgTermService = orgTermService;
     }
 
     @Override
-    public DashboardOverviewVO getOverview(String classNo) {
-        String semester = resolveCurrentSemester();
-        Map<Long, Integer> conflictCounts = loadConflictCountsByTask(semester);
+    public DashboardOverviewVO getOverview(String classNo, Long termId, String semester) {
+        CurrentPeriod period = resolveCurrentPeriod(termId, semester);
+        OrgTerm term = period.term();
+        Map<Long, Integer> conflictCounts = loadConflictCountsByTask(term);
         DashboardOverviewVO overview = new DashboardOverviewVO();
-        overview.setSemester(semester);
-        overview.setTaskStats(buildTaskStats(semester, conflictCounts));
-        overview.setRecentTasks(buildRecentTasks(semester, conflictCounts));
-        overview.setTodayTimetable(buildTodayTimetable(semester, classNo));
-        overview.setRecentAdjustments(buildRecentAdjustments(semester));
+        overview.setSemester(term == null ? "" : safe(term.getSemesterText()));
+        overview.setSemesterFallback(period.fallback());
+        overview.setTaskStats(buildTaskStats(term, conflictCounts));
+        overview.setRecentTasks(buildRecentTasks(term, conflictCounts));
+        overview.setTodayTimetable(buildTodayTimetable(term, classNo));
+        overview.setRecentAdjustments(buildRecentAdjustments(term));
         overview.setResourceCounts(buildResourceCounts());
         return overview;
     }
 
     /**
-     * 当前学期 = 最近更新的标准任务所属学期；任务缺失时回退最近课表结果的学期。
+     * 当前学期：先读学期档案的当前标记，取不到再回退最近任务或最近课表结果上的学期。
+     *
+     * @return 当前学期与是否为回退结果
      */
-    String resolveCurrentSemester() {
+    CurrentPeriod resolveCurrentPeriod(Long termId, String semesterText) {
+        OrgTerm explicit = resolveExplicitTerm(termId, semesterText);
+        if (explicit != null) {
+            return new CurrentPeriod(explicit, false);
+        }
+        OrgTerm current = orgTermService.getCurrentTerm();
+        if (current != null) {
+            return new CurrentPeriod(current, false);
+        }
+        // 回退一：最近更新任务绑定的学期
         List<SchTask> latestTasks = schTaskService.list(new LambdaQueryWrapper<SchTask>()
                 .eq(SchTask::getDeleted, 0)
                 .orderByDesc(SchTask::getUpdatedAt)
                 .orderByDesc(SchTask::getId)
                 .last("limit 1"));
-        String semester = latestTasks.isEmpty()
-                ? null
-                : ScheduleTaskMetaUtils.parseTaskRemark(latestTasks.get(0).getRemark()).get("semester");
-        if (hasSemester(semester)) {
-            return semester;
+        if (!latestTasks.isEmpty()) {
+            Long taskTermId = latestTasks.get(0).getTermId();
+            if (taskTermId != null && taskTermId > 0) {
+                OrgTerm term = orgTermService.getById(taskTermId);
+                if (term != null) {
+                    return new CurrentPeriod(term, true);
+                }
+            }
         }
+        // 回退二：最近课表结果绑定的学期
         List<SchScheduleResult> latestResults = schScheduleResultService.list(new LambdaQueryWrapper<SchScheduleResult>()
                 .eq(SchScheduleResult::getDeleted, 0)
                 .orderByDesc(SchScheduleResult::getUpdatedAt)
                 .orderByDesc(SchScheduleResult::getId)
                 .last("limit 1"));
-        String resultSemester = latestResults.isEmpty() ? null : latestResults.get(0).getRemark();
-        return hasSemester(resultSemester) ? resultSemester : "";
+        if (!latestResults.isEmpty()) {
+            Long resultTermId = latestResults.get(0).getTermId();
+            if (resultTermId != null && resultTermId > 0) {
+                OrgTerm term = orgTermService.getById(resultTermId);
+                if (term != null) {
+                    return new CurrentPeriod(term, true);
+                }
+            }
+        }
+        return new CurrentPeriod(null, true);
     }
 
-    DashboardTaskStatsVO buildTaskStats(String semester, Map<Long, Integer> conflictCounts) {
+    /**
+     * 解析显式传入的学期，未传或查不到时返回 null（由调用方回退）。
+     *
+     * @param termId       学期主键
+     * @param semesterText 学期文本
+     * @return 学期或 null
+     */
+    private OrgTerm resolveExplicitTerm(Long termId, String semesterText) {
+        if (termId != null && termId > 0) {
+            return orgTermService.getById(termId);
+        }
+        if (semesterText != null && !semesterText.isBlank()) {
+            return orgTermService.getOne(new LambdaQueryWrapper<OrgTerm>()
+                    .eq(OrgTerm::getSemesterText, semesterText.trim())
+                    .last("LIMIT 1"), false);
+        }
+        return null;
+    }
+
+    /**
+     * 当前学期与回退标记。
+     *
+     * @param term     学期，可能为 null
+     * @param fallback 是否来自回退
+     */
+    record CurrentPeriod(OrgTerm term, boolean fallback) {
+    }
+
+    DashboardTaskStatsVO buildTaskStats(OrgTerm term, Map<Long, Integer> conflictCounts) {
         DashboardTaskStatsVO stats = new DashboardTaskStatsVO();
-        if (!hasSemester(semester)) {
+        if (term == null) {
             return stats;
         }
-        int total = (int) schTaskService.count(semesterTaskWrapper(semester));
-        int completed = countCompletedTasks(semester);
+        int total = (int) schTaskService.count(semesterTaskWrapper(term));
+        int completed = countCompletedTasks(term);
         int conflict = conflictCounts == null ? 0 : conflictCounts.size();
         stats.setTotal(total);
         stats.setCompleted(completed);
@@ -148,11 +206,11 @@ public class DashboardOverviewServiceImpl implements DashboardOverviewService {
         return stats;
     }
 
-    List<DashboardRecentTaskVO> buildRecentTasks(String semester, Map<Long, Integer> conflictCounts) {
-        if (!hasSemester(semester)) {
+    List<DashboardRecentTaskVO> buildRecentTasks(OrgTerm term, Map<Long, Integer> conflictCounts) {
+        if (term == null) {
             return new ArrayList<>();
         }
-        List<SchTask> tasks = schTaskService.list(semesterTaskWrapper(semester)
+        List<SchTask> tasks = schTaskService.list(semesterTaskWrapper(term)
                 .orderByDesc(SchTask::getUpdatedAt)
                 .orderByDesc(SchTask::getId)
                 .last("limit " + RECENT_LIMIT));
@@ -162,7 +220,7 @@ public class DashboardOverviewServiceImpl implements DashboardOverviewService {
             DashboardRecentTaskVO vo = new DashboardRecentTaskVO();
             vo.setTaskCode(task.getTaskCode());
             vo.setClassNo(meta.getOrDefault("classNo", ""));
-            vo.setSemester(meta.getOrDefault("semester", semester));
+            vo.setSemester(meta.getOrDefault("semester", safe(term.getSemesterText())));
             vo.setStatus(task.getTaskStatus());
             vo.setConflictCount(conflictCounts == null ? 0 : conflictCounts.getOrDefault(task.getId(), 0));
             vo.setUpdatedAt(task.getUpdatedAt());
@@ -171,17 +229,17 @@ public class DashboardOverviewServiceImpl implements DashboardOverviewService {
         return recentTasks;
     }
 
-    DashboardTodayTimetableVO buildTodayTimetable(String semester, String classNo) {
+    DashboardTodayTimetableVO buildTodayTimetable(OrgTerm term, String classNo) {
         DashboardTodayTimetableVO timetable = new DashboardTodayTimetableVO();
         String overrideClassNo = classNo == null ? "" : classNo.trim();
         timetable.setClassNo(overrideClassNo.isBlank() ? null : overrideClassNo);
-        if (!hasSemester(semester)) {
+        if (term == null) {
             return timetable;
         }
         int weekdayNo = LocalDate.now().getDayOfWeek().getValue();
         List<SchScheduleResult> results = schScheduleResultService.list(new LambdaQueryWrapper<SchScheduleResult>()
                 .eq(SchScheduleResult::getDeleted, 0)
-                .eq(SchScheduleResult::getRemark, semester)
+                .eq(SchScheduleResult::getTermId, term.getId())
                 .eq(SchScheduleResult::getWeekdayNo, weekdayNo)
                 .orderByAsc(SchScheduleResult::getPeriodNo)
                 .orderByAsc(SchScheduleResult::getId));
@@ -249,13 +307,13 @@ public class DashboardOverviewServiceImpl implements DashboardOverviewService {
         return timetable;
     }
 
-    List<DashboardRecentAdjustmentVO> buildRecentAdjustments(String semester) {
-        if (!hasSemester(semester)) {
+    List<DashboardRecentAdjustmentVO> buildRecentAdjustments(OrgTerm term) {
+        if (term == null) {
             return new ArrayList<>();
         }
         List<SchScheduleAdjustLog> adjustLogs = schScheduleAdjustLogService.list(new LambdaQueryWrapper<SchScheduleAdjustLog>()
                 .eq(SchScheduleAdjustLog::getDeleted, 0)
-                .eq(SchScheduleAdjustLog::getRemark, semester)
+                .eq(SchScheduleAdjustLog::getTermId, term.getId())
                 .orderByDesc(SchScheduleAdjustLog::getCreatedAt)
                 .orderByDesc(SchScheduleAdjustLog::getId)
                 .last("limit " + RECENT_LIMIT));
@@ -316,13 +374,13 @@ public class DashboardOverviewServiceImpl implements DashboardOverviewService {
     /**
      * 最近一次执行中，各任务的冲突次数；无执行日志时为空。
      */
-    Map<Long, Integer> loadConflictCountsByTask(String semester) {
-        if (!hasSemester(semester)) {
+    Map<Long, Integer> loadConflictCountsByTask(OrgTerm term) {
+        if (term == null) {
             return new LinkedHashMap<>();
         }
         SchScheduleRunLog latestRun = schScheduleRunLogService.getOne(new LambdaQueryWrapper<SchScheduleRunLog>()
                 .eq(SchScheduleRunLog::getDeleted, 0)
-                .eq(SchScheduleRunLog::getRemark, semester)
+                .eq(SchScheduleRunLog::getTermId, term.getId())
                 .orderByDesc(SchScheduleRunLog::getCreatedAt)
                 .orderByDesc(SchScheduleRunLog::getId)
                 .last("limit 1"), false);
@@ -343,10 +401,10 @@ public class DashboardOverviewServiceImpl implements DashboardOverviewService {
         return conflictCounts;
     }
 
-    private int countCompletedTasks(String semester) {
+    private int countCompletedTasks(OrgTerm term) {
         List<SchScheduleResult> results = schScheduleResultService.list(new LambdaQueryWrapper<SchScheduleResult>()
                 .eq(SchScheduleResult::getDeleted, 0)
-                .eq(SchScheduleResult::getRemark, semester));
+                .eq(SchScheduleResult::getTermId, term.getId()));
         return (int) results.stream()
                 .map(SchScheduleResult::getTaskId)
                 .filter(id -> id != null && id > 0)
@@ -429,10 +487,18 @@ public class DashboardOverviewServiceImpl implements DashboardOverviewService {
         return user.getUsername() == null ? "--" : user.getUsername();
     }
 
-    private LambdaQueryWrapper<SchTask> semesterTaskWrapper(String semester) {
-        return new LambdaQueryWrapper<SchTask>()
-                .eq(SchTask::getDeleted, 0)
-                .like(SchTask::getRemark, "semester=" + semester);
+    /**
+     * 任务查询条件：按学期主键过滤；学期为空时回退备注里的学期文本，保证迁移期可用。
+     */
+    private LambdaQueryWrapper<SchTask> semesterTaskWrapper(OrgTerm term) {
+        LambdaQueryWrapper<SchTask> wrapper = new LambdaQueryWrapper<SchTask>()
+                .eq(SchTask::getDeleted, 0);
+        if (term != null && term.getId() != null) {
+            wrapper.eq(SchTask::getTermId, term.getId());
+        } else if (term != null && hasSemester(term.getSemesterText())) {
+            wrapper.like(SchTask::getRemark, "semester=" + term.getSemesterText());
+        }
+        return wrapper;
     }
 
     private boolean isConflictReason(String reasonCode) {

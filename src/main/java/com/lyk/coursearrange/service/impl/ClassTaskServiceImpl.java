@@ -24,7 +24,9 @@ import com.lyk.coursearrange.schedule.engine.model.SchedulingEngineRequest;
 import com.lyk.coursearrange.schedule.engine.model.SchedulingExecutionResult;
 import com.lyk.coursearrange.schedule.engine.model.SchedulingTask;
 import com.lyk.coursearrange.schedule.engine.model.UnscheduledTaskDetail;
+import com.lyk.coursearrange.organization.entity.OrgTerm;
 import com.lyk.coursearrange.schedule.entity.SchScheduleRunLog;
+import com.lyk.coursearrange.schedule.support.AcademicPeriodResolver;
 import com.lyk.coursearrange.schedule.entity.SchScheduleResult;
 import com.lyk.coursearrange.schedule.entity.SchTask;
 import com.lyk.coursearrange.schedule.service.AdminClassService;
@@ -73,6 +75,8 @@ public class ClassTaskServiceImpl implements ClassTaskService {
     @Resource
     private SchScheduleRunLogService schScheduleRunLogService;
     @Resource
+    private AcademicPeriodResolver academicPeriodResolver;
+    @Resource
     private ScheduleConfigFacadeService scheduleConfigFacadeService;
     @Resource
     private ResClassroomService resClassroomService;
@@ -98,13 +102,16 @@ public class ClassTaskServiceImpl implements ClassTaskService {
      */
     @Transactional(rollbackFor = Exception.class)
     @Override
-    public ServerResponse classScheduling(String semester) {
+    public ServerResponse classScheduling(Long termId, String semester) {
         long start = System.currentTimeMillis();
         int taskCount = 0;
+        // 学期以档案为准：termId 优先，文本仅在兼容期使用
+        OrgTerm term = academicPeriodResolver.require(termId, semester, "排课执行");
+        String semesterText = term.getSemesterText();
         try {
-            List<SchedulingTaskInput> schedulingTasks = listSchedulingTasks(semester);
+            List<SchedulingTaskInput> schedulingTasks = listSchedulingTasks(term);
             if (schedulingTasks == null || schedulingTasks.isEmpty()) {
-                throw buildSchedulingException(start, semester, taskCount,
+                throw buildSchedulingException(start, term, semesterText, taskCount,
                         "排课失败，查询不到排课任务！请导入排课任务再进行排课~", ResultCode.BUSINESS_ERROR);
             }
             SchedulingRuntimeContext runtimeContext = resolveSchedulingRuntimeContext();
@@ -115,24 +122,24 @@ public class ClassTaskServiceImpl implements ClassTaskService {
             validateClassForbiddenTimeSlots(schedulingTasks);
             validateTeacherDayHourLimit(schedulingTasks);
             List<SchedulingTask> engineTasks = buildEngineTasks(schedulingTasks);
-            validateAdministrativeClassFixedConstraints(start, semester, taskCount,
+            validateAdministrativeClassFixedConstraints(start, term, semesterText, taskCount,
                     engineTasks, runtimeContext.availableClassTimes());
             SchedulingExecutionResult executionResult = schedulingEngine.execute(SchedulingEngineRequest.builder()
-                    .semester(semester)
+                    .semester(semesterText)
                     .timeSlotCodes(runtimeContext.availableClassTimes())
                     .tasks(engineTasks)
                     .classrooms(buildSchedulingClassrooms())
                     .build());
 
             long duration = System.currentTimeMillis() - start;
-            Long runLogId = saveExecuteLog(semester,
+            Long runLogId = saveExecuteLog(term, semesterText,
                     executionResult.getTaskCount(),
                     executionResult.getScheduledTaskCount(),
                     executionResult.getUnscheduledTaskCount(),
                     duration,
                     buildSchedulingSummaryMessage(executionResult),
                     executionResult.getUnscheduledTaskCount() > 0 ? "PARTIAL" : "SUCCESS");
-            scheduleResultWriteService.replaceScheduleResults(semester, runLogId, schedulingTasks, executionResult.getAssignments());
+            scheduleResultWriteService.replaceScheduleResults(term, semesterText, runLogId, schedulingTasks, executionResult.getAssignments());
             schScheduleRunDetailService.replaceRunDetails(runLogId, executionResult.getUnscheduledTasks());
 
             Map<String, Object> schedulingSummary = buildSchedulingSummary(runLogId, executionResult, runtimeContext);
@@ -141,7 +148,7 @@ public class ClassTaskServiceImpl implements ClassTaskService {
             throw exception;
         } catch (Exception e) {
             log.error("排课失败： {}", e.getMessage(), e);
-            throw buildSchedulingException(start, semester, taskCount, buildExecuteErrorMessage(e), ResultCode.BUSINESS_ERROR);
+            throw buildSchedulingException(start, term, semesterText, taskCount, buildExecuteErrorMessage(e), ResultCode.BUSINESS_ERROR);
         }
     }
 
@@ -229,7 +236,8 @@ public class ClassTaskServiceImpl implements ClassTaskService {
     }
 
     private void validateAdministrativeClassFixedConstraints(long start,
-                                                             String semester,
+                                                             OrgTerm term,
+                                                             String semesterText,
                                                              int taskCount,
                                                              List<SchedulingTask> engineTasks,
                                                              List<String> availableClassTimes) {
@@ -245,7 +253,7 @@ public class ClassTaskServiceImpl implements ClassTaskService {
         String message = String.format("排课前校验失败，存在固定约束冲突或非法固定时间，请先修正任务数据。任务：%s，原因：%s",
                 firstIssue.taskCode(),
                 firstIssue.reasonMessage());
-        throw buildSchedulingException(start, semester, taskCount, message, ResultCode.BUSINESS_ERROR);
+        throw buildSchedulingException(start, term, semesterText, taskCount, message, ResultCode.BUSINESS_ERROR);
     }
 
     private List<SchedulingClassroom> buildSchedulingClassrooms() {
@@ -274,11 +282,23 @@ public class ClassTaskServiceImpl implements ClassTaskService {
      * 2. 任务来源优先切到 sch_task，再转成算法输入对象。
      * 3. 排课执行本身只使用标准任务；缺失标准任务时直接返回空。
      */
-    List<SchedulingTaskInput> listSchedulingTasks(String semester) {
-        List<SchTask> standardTasks = schTaskService.list(new LambdaQueryWrapper<SchTask>()
-                .eq(SchTask::getDeleted, 0)
-                .like(SchTask::getRemark, "semester=" + semester)
-                .orderByAsc(SchTask::getId));
+    List<SchedulingTaskInput> listSchedulingTasks(OrgTerm term) {
+        // 按学期主键取任务；历史任务未绑学期时才回退备注文本
+        LambdaQueryWrapper<SchTask> taskWrapper = new LambdaQueryWrapper<SchTask>()
+                .eq(SchTask::getDeleted, 0);
+        if (term != null && term.getId() != null) {
+            taskWrapper.eq(SchTask::getTermId, term.getId());
+        } else {
+            taskWrapper.eq(SchTask::getDeleted, 0);
+        }
+        taskWrapper.orderByAsc(SchTask::getId);
+        List<SchTask> standardTasks = schTaskService.list(taskWrapper);
+        if (standardTasks.isEmpty() && term != null && term.getSemesterText() != null) {
+            standardTasks = schTaskService.list(new LambdaQueryWrapper<SchTask>()
+                    .eq(SchTask::getDeleted, 0)
+                    .like(SchTask::getRemark, "semester=" + term.getSemesterText())
+                    .orderByAsc(SchTask::getId));
+        }
         if (!standardTasks.isEmpty()) {
             List<SchedulingTaskInput> tasks = standardTasks.stream()
                     .map(this::convertStandardTaskToSchedulingTask)
@@ -293,7 +313,8 @@ public class ClassTaskServiceImpl implements ClassTaskService {
             enrichClassForbiddenTimeSlots(tasks);
             return tasks;
         }
-        log.warn("标准排课任务为空，排课流程不会再回退读取 legacy 排课任务表，semester={}", semester);
+        log.warn("标准排课任务为空，排课流程不会再回退读取 legacy 排课任务表，termId={}",
+                term == null ? null : term.getId());
         return List.of();
     }
 
@@ -327,10 +348,11 @@ public class ClassTaskServiceImpl implements ClassTaskService {
     }
 
     @Override
-    public List<ScheduleRunLogVO> listRecentExecuteLogs(String semester, Integer limit) {
+    public List<ScheduleRunLogVO> listRecentExecuteLogs(Long termId, String semester, Integer limit) {
         int safeLimit = limit == null || limit < 1 ? 10 : Math.min(limit, 50);
+        OrgTerm term = academicPeriodResolver.resolveForQuery(termId, semester);
         List<SchScheduleRunLog> logs = schScheduleRunLogService.list(new LambdaQueryWrapper<SchScheduleRunLog>()
-                .eq(semester != null && !semester.isBlank(), SchScheduleRunLog::getRemark, semester)
+                .eq(term != null, SchScheduleRunLog::getTermId, term == null ? null : term.getId())
                 .eq(SchScheduleRunLog::getDeleted, 0)
                 .orderByDesc(SchScheduleRunLog::getCreatedAt)
                 .last("limit " + safeLimit));
@@ -395,7 +417,8 @@ public class ClassTaskServiceImpl implements ClassTaskService {
         return detail;
     }
 
-    private Long saveExecuteLog(String semester,
+    private Long saveExecuteLog(OrgTerm term,
+                                String semesterText,
                                 int taskCount,
                                 int scheduledTaskCount,
                                 int unscheduledTaskCount,
@@ -404,7 +427,8 @@ public class ClassTaskServiceImpl implements ClassTaskService {
                                 String runStatus) {
         SchScheduleRunLog executeLog = new SchScheduleRunLog();
         executeLog.setRunCode("RUN_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase());
-        executeLog.setTermId(0L);
+        executeLog.setTermId(term == null ? 0L : term.getId());
+        executeLog.setSchoolYearId(term == null || term.getSchoolYearId() == null ? 0L : term.getSchoolYearId());
         executeLog.setRunType("MANUAL");
         executeLog.setAlgorithmType("HYBRID_V2");
         executeLog.setTaskTotal(taskCount);
@@ -414,7 +438,7 @@ public class ClassTaskServiceImpl implements ClassTaskService {
         executeLog.setFailureReason(message);
         executeLog.setStartedAt(resolveStartedAt(duration));
         executeLog.setFinishedAt(java.time.LocalDateTime.now());
-        executeLog.setRemark(semester);
+        executeLog.setRemark(semesterText);
         try {
             CurrentUserVO currentUser = authFacadeService == null ? null : authFacadeService.getCurrentUserView();
             if (currentUser != null) {
@@ -435,12 +459,13 @@ public class ClassTaskServiceImpl implements ClassTaskService {
     }
 
     private BusinessException buildSchedulingException(long start,
-                                                       String semester,
+                                                       OrgTerm term,
+                                                       String semesterText,
                                                        int taskCount,
                                                        String message,
                                                        ResultCode resultCode) {
         long duration = System.currentTimeMillis() - start;
-        saveExecuteLog(semester, taskCount, 0, taskCount, duration, message, "FAILED");
+        saveExecuteLog(term, semesterText, taskCount, 0, taskCount, duration, message, "FAILED");
         return new BusinessException(resultCode, message);
     }
 

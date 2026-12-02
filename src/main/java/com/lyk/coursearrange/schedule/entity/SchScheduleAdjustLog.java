@@ -22,6 +22,9 @@ public class SchScheduleAdjustLog extends BaseEntity {
 
     private Long termId;
 
+    /** 所属学年ID。 */
+    private Long schoolYearId;
+
     private Long sourceResultId;
 
     private Long targetResultId;

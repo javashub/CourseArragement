@@ -130,6 +130,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import PageHeader from '@/components/PageHeader.vue';
+import { useAcademicPeriodStore } from '@/stores/academicPeriod';
 import {
   deleteScheduleRule,
   fetchCampusList,
@@ -168,6 +169,8 @@ const campuses = ref([]);
 const colleges = ref([]);
 const stages = ref([]);
 const terms = ref([]);
+// 顶栏学年学期切换器：配置页作用域默认跟随其学期
+const periodStore = useAcademicPeriodStore();
 const profiles = ref([]);
 const groups = ref([]);
 const activeRuleId = ref(null);
@@ -269,6 +272,10 @@ async function loadScopeOptions() {
   campuses.value = campusRes.data || [];
   stages.value = stageRes.data || [];
   terms.value = termRes.data || [];
+  // 未手动选择时跟随顶栏学期，保证默认落在当前教学期
+  if (!scope.termId) {
+    scope.termId = periodStore.termId ?? null;
+  }
   await loadCollegeOptions();
 }
 

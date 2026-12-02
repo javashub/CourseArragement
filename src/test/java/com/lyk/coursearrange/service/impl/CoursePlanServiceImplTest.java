@@ -8,7 +8,9 @@ import com.lyk.coursearrange.common.exception.BusinessException;
 import com.lyk.coursearrange.entity.request.CoursePlanAdjustRequest;
 import com.lyk.coursearrange.entity.response.CoursePlanVo;
 import com.lyk.coursearrange.schedule.entity.SchScheduleAdjustLog;
+import com.lyk.coursearrange.organization.entity.OrgTerm;
 import com.lyk.coursearrange.schedule.entity.SchScheduleResult;
+import com.lyk.coursearrange.schedule.support.AcademicPeriodResolver;
 import com.lyk.coursearrange.schedule.entity.SchTask;
 import com.lyk.coursearrange.schedule.service.SchScheduleAdjustLogService;
 import com.lyk.coursearrange.schedule.service.SchScheduleResultService;
@@ -58,6 +60,16 @@ class CoursePlanServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new CoursePlanServiceImpl();
+        AcademicPeriodResolver resolver = org.mockito.Mockito.mock(AcademicPeriodResolver.class);
+        OrgTerm term = new OrgTerm();
+        term.setId(10L);
+        term.setSchoolYearId(5L);
+        term.setSemesterText("2025-2026-1");
+        org.mockito.Mockito.lenient().when(resolver.resolveForQuery(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any())).thenReturn(term);
+        org.mockito.Mockito.lenient().when(resolver.resolve(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any())).thenReturn(term);
+        ReflectionTestUtils.setField(service, "academicPeriodResolver", resolver);
         ReflectionTestUtils.setField(service, "schScheduleAdjustLogService", schScheduleAdjustLogService);
         ReflectionTestUtils.setField(service, "authFacadeService", authFacadeService);
         ReflectionTestUtils.setField(service, "schScheduleResultService", schScheduleResultService);
@@ -89,7 +101,7 @@ class CoursePlanServiceImplTest {
         when(schTaskService.listByIds(anyCollection())).thenReturn(List.of(task));
         when(resClassroomService.listByIds(List.of(501L))).thenReturn(List.of(classroom));
 
-        ServerResponse<?> response = service.queryCoursePlanByClassNo("C1", "2025-2026-1");
+        ServerResponse<?> response = service.queryCoursePlanByClassNo("C1", 10L, "2025-2026-1");
 
         assertTrue(response.isSuccess());
         List<?> plans = (List<?>) response.getData();
@@ -108,7 +120,7 @@ class CoursePlanServiceImplTest {
     void queryCoursePlanByClassNo_shouldNotFallbackToLegacyCopies() {
         when(schScheduleResultService.list(any(Wrapper.class))).thenReturn(List.of());
 
-        ServerResponse<?> response = service.queryCoursePlanByClassNo("C1", "2025-2026-1");
+        ServerResponse<?> response = service.queryCoursePlanByClassNo("C1", 10L, "2025-2026-1");
 
         assertTrue(!response.isSuccess());
         assertEquals("该班级没有课表", response.getMessage());
@@ -118,7 +130,7 @@ class CoursePlanServiceImplTest {
     void queryCoursePlanByTeacherNo_shouldNotFallbackToLegacyCopies() {
         when(schScheduleResultService.list(any(Wrapper.class))).thenReturn(List.of());
 
-        ServerResponse<?> response = service.queryCoursePlanByTeacherNo("T1", "2025-2026-1");
+        ServerResponse<?> response = service.queryCoursePlanByTeacherNo("T1", 10L, "2025-2026-1");
 
         assertTrue(!response.isSuccess());
         assertEquals("该教师没有课表", response.getMessage());
@@ -258,7 +270,7 @@ class CoursePlanServiceImplTest {
         when(schScheduleResultService.listByIds(List.of(101L))).thenReturn(List.of(result));
         when(schTaskService.listByIds(List.of(201L))).thenReturn(List.of(task));
 
-        List<?> logs = service.listRecentAdjustLogs("2025-2026-1", "C1", "T1", 10);
+        List<?> logs = service.listRecentAdjustLogs(10L, "2025-2026-1", "C1", "T1", 10);
 
         assertEquals(1, logs.size());
     }
@@ -274,7 +286,7 @@ class CoursePlanServiceImplTest {
                 .thenReturn(List.of(adjustLog));
         when(schScheduleResultService.listByIds(List.of(101L))).thenReturn(List.of());
 
-        List<?> logs = service.listRecentAdjustLogs("2025-2026-1", "C1", "T1", 10);
+        List<?> logs = service.listRecentAdjustLogs(10L, "2025-2026-1", "C1", "T1", 10);
 
         assertEquals(List.of(), logs);
         verify(schTaskService, never()).listByIds(anyCollection());
@@ -295,7 +307,7 @@ class CoursePlanServiceImplTest {
                 .thenReturn(List.of(adjustLog));
         when(schScheduleResultService.listByIds(List.of(101L))).thenReturn(List.of(result));
 
-        List<?> logs = service.listRecentAdjustLogs("2025-2026-1", "C1", "T1", 10);
+        List<?> logs = service.listRecentAdjustLogs(10L, "2025-2026-1", "C1", "T1", 10);
 
         assertEquals(List.of(), logs);
         verify(schTaskService, never()).listByIds(anyCollection());

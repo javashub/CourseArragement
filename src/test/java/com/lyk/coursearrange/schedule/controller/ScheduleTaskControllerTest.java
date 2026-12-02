@@ -80,7 +80,7 @@ class ScheduleTaskControllerTest {
 
         when(schTaskService.page(org.mockito.ArgumentMatchers.any(Page.class), org.mockito.ArgumentMatchers.any(Wrapper.class))).thenReturn(taskPage);
 
-        ServerResponse<?> response = controller.page("2025-2026-1", 1, 10, null, null, null);
+        ServerResponse<?> response = controller.page(null, "2025-2026-1", 1, 10, null, null, null);
 
         assertTrue(response.isSuccess());
         assertInstanceOf(IPage.class, response.getData());
@@ -103,7 +103,7 @@ class ScheduleTaskControllerTest {
         taskPage.setRecords(List.of());
         when(schTaskService.page(org.mockito.ArgumentMatchers.any(Page.class), org.mockito.ArgumentMatchers.any(Wrapper.class))).thenReturn(taskPage);
 
-        ServerResponse<?> response = controller.page("2025-2026-1", 1, 10, null, null, null);
+        ServerResponse<?> response = controller.page(null, "2025-2026-1", 1, 10, null, null, null);
 
         assertTrue(response.isSuccess());
         assertInstanceOf(IPage.class, response.getData());
@@ -136,7 +136,7 @@ class ScheduleTaskControllerTest {
 
         when(schTaskService.page(org.mockito.ArgumentMatchers.any(Page.class), org.mockito.ArgumentMatchers.any(Wrapper.class))).thenReturn(taskPage);
 
-        ServerResponse<?> response = controller.page("2025-2026-1", 1, 10, "C1", "T1", "K1");
+        ServerResponse<?> response = controller.page(null, "2025-2026-1", 1, 10, "C1", "T1", "K1");
 
         assertTrue(response.isSuccess());
         assertInstanceOf(IPage.class, response.getData());
@@ -272,12 +272,12 @@ class ScheduleTaskControllerTest {
                 "scheduledTaskCount", 8,
                 "unscheduledTaskCount", 2
         ));
-        when(classTaskService.classScheduling("2025-2026-1")).thenReturn(expected);
+        when(classTaskService.classScheduling(null, "2025-2026-1")).thenReturn(expected);
 
-        ServerResponse<?> response = controller.createExecution("2025-2026-1");
+        ServerResponse<?> response = controller.createExecution(null, "2025-2026-1");
 
         assertSame(expected, response);
-        verify(classTaskService).classScheduling("2025-2026-1");
+        verify(classTaskService).classScheduling(null, "2025-2026-1");
     }
 
     @Test
@@ -289,20 +289,20 @@ class ScheduleTaskControllerTest {
                 "scheduledTaskCount", 12,
                 "unscheduledTaskCount", 0
         ));
-        when(classTaskService.classScheduling("2025-2026-2")).thenReturn(expected);
+        when(classTaskService.classScheduling(null, "2025-2026-2")).thenReturn(expected);
 
-        ServerResponse<?> response = controller.arrange("2025-2026-2");
+        ServerResponse<?> response = controller.arrange(null, "2025-2026-2");
 
         assertSame(expected, response);
-        verify(classTaskService).classScheduling("2025-2026-2");
+        verify(classTaskService).classScheduling(null, "2025-2026-2");
     }
 
     @Test
     void listExecutions_shouldReturnRecentArrangeLogs() {
         ScheduleTaskController controller = newController();
-        when(classTaskService.listRecentExecuteLogs("2025-2026-1", 8)).thenReturn(List.of());
+        when(classTaskService.listRecentExecuteLogs(null, "2025-2026-1", 8)).thenReturn(List.of());
 
-        ServerResponse<?> response = controller.listExecutions("2025-2026-1", 8);
+        ServerResponse<?> response = controller.listExecutions(null, "2025-2026-1", 8);
 
         assertTrue(response.isSuccess());
         assertEquals(List.of(), response.getData());

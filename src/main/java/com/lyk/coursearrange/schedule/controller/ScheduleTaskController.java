@@ -73,13 +73,14 @@ public class ScheduleTaskController {
     }
 
     @GetMapping("/page")
-    public ServerResponse<?> page(@RequestParam String semester,
+    public ServerResponse<?> page(@RequestParam(required = false) Long termId,
+                                  @RequestParam(required = false) String semester,
                                   @RequestParam(defaultValue = "1") Integer pageNum,
                                   @RequestParam(defaultValue = "10") Integer pageSize,
                                   @RequestParam(required = false) String classNo,
                                   @RequestParam(required = false) String teacherNo,
                                   @RequestParam(required = false) String courseNo) {
-        IPage<ScheduleTaskPageVO> standardPage = queryStandardTaskPage(semester, pageNum, pageSize, classNo, teacherNo, courseNo);
+        IPage<ScheduleTaskPageVO> standardPage = queryStandardTaskPage(termId, semester, pageNum, pageSize, classNo, teacherNo, courseNo);
         if (standardPage != null) {
             return ServerResponse.ofSuccess(standardPage);
         }
@@ -151,15 +152,17 @@ public class ScheduleTaskController {
     }
 
     @PostMapping("/executions")
-    public ServerResponse<?> createExecution(@RequestParam String semester) {
-        log.info("开始执行标准排课任务，semester={}", semester);
-        return classTaskService.classScheduling(semester);
+    public ServerResponse<?> createExecution(@RequestParam(required = false) Long termId,
+                                             @RequestParam(required = false) String semester) {
+        log.info("开始执行标准排课任务，termId={}, semester={}", termId, semester);
+        return classTaskService.classScheduling(termId, semester);
     }
 
     @GetMapping("/executions")
-    public ServerResponse<?> listExecutions(@RequestParam(required = false) String semester,
+    public ServerResponse<?> listExecutions(@RequestParam(required = false) Long termId,
+                                            @RequestParam(required = false) String semester,
                                             @RequestParam(defaultValue = "10") Integer limit) {
-        return ServerResponse.ofSuccess(classTaskService.listRecentExecuteLogs(semester, limit));
+        return ServerResponse.ofSuccess(classTaskService.listRecentExecuteLogs(termId, semester, limit));
     }
 
     @GetMapping("/executions/{runLogId}")
@@ -168,14 +171,16 @@ public class ScheduleTaskController {
     }
 
     @PostMapping("/arrange")
-    public ServerResponse<?> arrange(@RequestParam String semester) {
-        return createExecution(semester);
+    public ServerResponse<?> arrange(@RequestParam(required = false) Long termId,
+                                     @RequestParam(required = false) String semester) {
+        return createExecution(termId, semester);
     }
 
     @GetMapping("/logs")
-    public ServerResponse<?> logs(@RequestParam(required = false) String semester,
+    public ServerResponse<?> logs(@RequestParam(required = false) Long termId,
+                                  @RequestParam(required = false) String semester,
                                   @RequestParam(defaultValue = "10") Integer limit) {
-        return listExecutions(semester, limit);
+        return listExecutions(termId, semester, limit);
     }
 
     /**
@@ -183,7 +188,8 @@ public class ScheduleTaskController {
      * 1. 优先从标准 sch_task 中读取任务。
      * 2. 再把标准任务转换成当前页面所需的表格字段结构。
      */
-    private IPage<ScheduleTaskPageVO> queryStandardTaskPage(String semester,
+    private IPage<ScheduleTaskPageVO> queryStandardTaskPage(Long termId,
+                                                            String semester,
                                                             Integer pageNum,
                                                             Integer pageSize,
                                                             String classNo,
@@ -191,7 +197,9 @@ public class ScheduleTaskController {
                                                             String courseNo) {
         LambdaQueryWrapper<SchTask> wrapper = new LambdaQueryWrapper<SchTask>()
                 .eq(SchTask::getDeleted, 0)
-                .like(SchTask::getRemark, "semester=" + semester)
+                .eq(termId != null && termId > 0, SchTask::getTermId, termId)
+                .eq(termId == null || termId <= 0, SchTask::getDeleted, 0)
+                .like(termId == null || termId <= 0, SchTask::getRemark, "semester=" + semester)
                 .like(classNo != null && !classNo.isBlank(), SchTask::getRemark, ",classNo=" + ScheduleTaskMetaUtils.safe(classNo) + ",")
                 .like(teacherNo != null && !teacherNo.isBlank(), SchTask::getRemark, ",teacherNo=" + ScheduleTaskMetaUtils.safe(teacherNo) + ",")
                 .like(courseNo != null && !courseNo.isBlank(), SchTask::getRemark, ",courseNo=" + ScheduleTaskMetaUtils.safe(courseNo) + ",")

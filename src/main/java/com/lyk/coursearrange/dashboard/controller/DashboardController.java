@@ -24,7 +24,9 @@ public class DashboardController {
 
     @SaCheckPermission("page:dashboard:view")
     @GetMapping("/overview")
-    public ServerResponse<?> overview(@RequestParam(required = false) String classNo) {
-        return ServerResponse.ofSuccess(dashboardOverviewService.getOverview(classNo));
+    public ServerResponse<?> overview(@RequestParam(required = false) String classNo,
+                                      @RequestParam(required = false) Long termId,
+                                      @RequestParam(required = false) String semester) {
+        return ServerResponse.ofSuccess(dashboardOverviewService.getOverview(classNo, termId, semester));
     }
 }

@@ -10,6 +10,11 @@
       </template>
     </PageHeader>
 
+    <div v-if="semesterFallback" class="dash-fallback" role="status">
+      <span class="dash-fallback__dot" />
+      学期档案未设置当前学期，当前按「{{ semester || '最近学期' }}」展示，建议先在「学年学期」中设置当前学期。
+    </div>
+
     <div v-if="loadError" class="dash-error" role="alert">
       <span class="dash-error__text">{{ loadError }}</span>
       <el-button size="small" @click="loadOverview">重试</el-button>
@@ -173,7 +178,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useAcademicPeriodStore } from '@/stores/academicPeriod';
 import { useRouter } from 'vue-router';
 import PageHeader from '@/components/PageHeader.vue';
 import { fetchDashboardOverview } from '@/api/modules/dashboard';
@@ -214,6 +220,13 @@ function toArray(value) {
 }
 
 const semester = computed(() => overview.value?.semester || '');
+// 顶栏学年学期切换器：工作台按它请求，学期档案未设当前学期时后端会回退并标记
+const periodStore = useAcademicPeriodStore();
+// 后端回退标记之外，学期档案没有当前学期时也要提示（顶栏会显式传 termId，后端无需回退）
+const semesterFallback = computed(() =>
+  overview.value?.semesterFallback === true
+  || (periodStore.loaded && !periodStore.hasCurrentTerm)
+);
 const stats = computed(() => {
   const taskStats = overview.value?.taskStats || {};
   return {
@@ -286,7 +299,7 @@ async function loadOverview() {
   loading.value = true;
   loadError.value = '';
   try {
-    const response = await fetchDashboardOverview();
+    const response = await fetchDashboardOverview({ termId: periodStore.termId || undefined });
     overview.value = response?.data || null;
   } catch (error) {
     overview.value = null;
@@ -296,10 +309,41 @@ async function loadOverview() {
   }
 }
 
-onMounted(loadOverview);
+onMounted(async () => {
+  try {
+    await periodStore.loadOptions();
+  } catch (error) {
+    // 学期档案不可用时仍展示后端返回的默认口径
+  }
+  await loadOverview();
+});
+
+// 顶栏切换学期后自动刷新，避免页面数据与顶栏不一致
+watch(() => periodStore.termId, () => {
+  loadOverview();
+});
 </script>
 
 <style scoped>
+.dash-fallback {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid #ffe3b0;
+  border-radius: 10px;
+  background: #fff8ea;
+  color: #a16207;
+  font-size: 12px;
+}
+
+.dash-fallback__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f59e0b;
+}
+
 .dashboard-shell {
   display: flex;
   flex-direction: column;

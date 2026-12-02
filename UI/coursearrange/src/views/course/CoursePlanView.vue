@@ -601,6 +601,7 @@ import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import PageHeader from '@/components/PageHeader.vue';
 import { fetchTermList } from '@/api/modules/system';
+import { useAcademicPeriodStore } from '@/stores/academicPeriod';
 import { fetchCoursePage, fetchTeacherPage } from '@/api/modules/base';
 import { getErrorMessage } from '@/utils/http';
 import { fetchScheduleConfig } from '@/api/modules/system';
@@ -621,6 +622,8 @@ import {
 const semesters = ref([]);
 /** 学期档案选项：semesterText → termId，提交任务时带上主键 */
 const termOptions = ref([]);
+// 顶栏学年学期切换器：页面默认跟随其学期，页内切换会写回
+const periodStore = useAcademicPeriodStore();
 const selectedSemester = ref('');
 const router = useRouter();
 const arranging = ref(false);
@@ -910,8 +913,10 @@ async function loadSemesters() {
     termOptions.value = [];
   }
   if (!selectedSemester.value) {
-    selectedSemester.value = semesters.value[0] || '2025-2026-1';
+    // 优先跟随顶栏学期，其次取最近学期
+    selectedSemester.value = periodStore.currentTerm?.semesterText || semesters.value[0] || '2025-2026-1';
   }
+  periodStore.setTerm(resolveTermId(selectedSemester.value));
 }
 
 /**
@@ -979,7 +984,9 @@ async function loadClassTasks(resetPage = false) {
   taskState.loading = true;
   taskLoadError.value = '';
   try {
-    const response = await fetchClassTaskPage(taskState.pageNum, selectedSemester.value, taskState.pageSize);
+    const response = await fetchClassTaskPage(taskState.pageNum, selectedSemester.value, taskState.pageSize, {
+      termId: resolveTermId(selectedSemester.value)
+    });
     const pageData = response.data || {};
     taskState.records = pageData.records || [];
     taskState.total = pageData.total || 0;
@@ -1246,7 +1253,7 @@ async function handleArrange() {
   }
   arranging.value = true;
   try {
-    const response = await arrangeClassTask(selectedSemester.value);
+    const response = await arrangeClassTask(selectedSemester.value, resolveTermId(selectedSemester.value));
     latestArrangeSummary.value = normalizeArrangeSummary(response.data);
     summaryReasonFilter.value = '';
     if (latestArrangeSummary.value) {
@@ -1272,6 +1279,11 @@ async function openExecutionDetail(row) {
 }
 
 onMounted(async () => {
+  try {
+    await periodStore.loadOptions();
+  } catch (error) {
+    // 学期档案不可用时页面仍可用，仅无法联动顶栏
+  }
   await Promise.all([loadSemesters(), loadClassOptions(), loadCourseOptions(), loadTeacherOptions(), loadRuntimeConfig()]);
   await handleSemesterChange();
 });

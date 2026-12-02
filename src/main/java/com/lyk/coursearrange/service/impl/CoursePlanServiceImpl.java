@@ -7,7 +7,9 @@ import com.lyk.coursearrange.common.enums.ResultCode;
 import com.lyk.coursearrange.common.exception.BusinessException;
 import com.lyk.coursearrange.entity.request.CoursePlanAdjustRequest;
 import com.lyk.coursearrange.entity.response.CoursePlanVo;
+import com.lyk.coursearrange.organization.entity.OrgTerm;
 import com.lyk.coursearrange.schedule.entity.SchScheduleAdjustLog;
+import com.lyk.coursearrange.schedule.support.AcademicPeriodResolver;
 import com.lyk.coursearrange.schedule.entity.SchScheduleResult;
 import com.lyk.coursearrange.schedule.entity.SchTask;
 import com.lyk.coursearrange.schedule.service.SchScheduleAdjustLogService;
@@ -51,6 +53,8 @@ public class CoursePlanServiceImpl implements CoursePlanService {
     @Resource
     private SchTaskService schTaskService;
     @Resource
+    private AcademicPeriodResolver academicPeriodResolver;
+    @Resource
     private ResClassroomService resClassroomService;
     @Resource
     private SysUserService sysUserService;
@@ -60,8 +64,9 @@ public class CoursePlanServiceImpl implements CoursePlanService {
      * @param classNo 班级编号
      */
     @Override
-    public ServerResponse queryCoursePlanByClassNo(String classNo, String semester) {
-        List<CoursePlanVo> standardPlans = listStandardPlans(semester, classNo, null);
+    public ServerResponse queryCoursePlanByClassNo(String classNo, Long termId, String semester) {
+        OrgTerm term = academicPeriodResolver.resolveForQuery(termId, semester);
+        List<CoursePlanVo> standardPlans = listStandardPlans(term, semester, classNo, null);
         if (!standardPlans.isEmpty()) {
             return ServerResponse.ofSuccess(standardPlans);
         }
@@ -69,8 +74,9 @@ public class CoursePlanServiceImpl implements CoursePlanService {
     }
 
     @Override
-    public ServerResponse queryCoursePlanByTeacherNo(String teacherNo, String semester) {
-        List<CoursePlanVo> standardPlans = listStandardPlans(semester, null, teacherNo);
+    public ServerResponse queryCoursePlanByTeacherNo(String teacherNo, Long termId, String semester) {
+        OrgTerm term = academicPeriodResolver.resolveForQuery(termId, semester);
+        List<CoursePlanVo> standardPlans = listStandardPlans(term, semester, null, teacherNo);
         if (!standardPlans.isEmpty()) {
             return ServerResponse.ofSuccess(standardPlans);
         }
@@ -106,14 +112,21 @@ public class CoursePlanServiceImpl implements CoursePlanService {
             throw new BusinessException(ResultCode.NOT_FOUND, "课表对应的排课任务不存在");
         }
         Map<String, String> taskMeta = ScheduleTaskMetaUtils.parseTaskRemark(task.getRemark());
-        String semester = result.getRemark();
+        // 学期来源优先取结果行，其次任务，最后才用备注文本兜底
+        Long resultTermId = result.getTermId() != null && result.getTermId() > 0
+                ? result.getTermId()
+                : task.getTermId();
+        OrgTerm term = resultTermId != null && resultTermId > 0
+                ? academicPeriodResolver.resolve(resultTermId, null)
+                : academicPeriodResolver.resolveForQuery(null, result.getRemark());
+        String semester = term == null ? result.getRemark() : term.getSemesterText();
         String targetClassTime = request.getClassTime();
         Integer afterWeekdayNo = parseWeekdayNo(targetClassTime);
         Integer afterPeriodNo = parsePeriodNo(targetClassTime);
         if (afterWeekdayNo == null || afterPeriodNo == null) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "目标时间片格式不正确");
         }
-        String conflictMessage = validateStandardAdjustConflict(result, taskMeta, semester, afterWeekdayNo, afterPeriodNo);
+        String conflictMessage = validateStandardAdjustConflict(result, taskMeta, term, semester, afterWeekdayNo, afterPeriodNo);
         if (conflictMessage != null) {
             throw new BusinessException(ResultCode.BUSINESS_ERROR, conflictMessage);
         }
@@ -133,11 +146,13 @@ public class CoursePlanServiceImpl implements CoursePlanService {
     }
 
     @Override
-    public List<ScheduleAdjustLogVO> listRecentAdjustLogs(String semester, String classNo, String teacherNo, Integer limit) {
+    public List<ScheduleAdjustLogVO> listRecentAdjustLogs(Long termId, String semester, String classNo, String teacherNo, Integer limit) {
+        OrgTerm term = academicPeriodResolver.resolveForQuery(termId, semester);
         int safeLimit = limit == null || limit <= 0 ? 10 : Math.min(limit, 50);
         List<SchScheduleAdjustLog> adjustLogs = schScheduleAdjustLogService.list(new LambdaQueryWrapper<SchScheduleAdjustLog>()
                 .eq(SchScheduleAdjustLog::getDeleted, 0)
-                .eq(semester != null && !semester.isBlank(), SchScheduleAdjustLog::getRemark, semester)
+                .eq(term != null, SchScheduleAdjustLog::getTermId, term == null ? null : term.getId())
+                .eq(term == null && semester != null && !semester.isBlank(), SchScheduleAdjustLog::getRemark, semester)
                 .orderByDesc(SchScheduleAdjustLog::getCreatedAt)
                 .last("limit " + Math.max(safeLimit * 5, safeLimit)));
         if (adjustLogs.isEmpty()) {
@@ -209,7 +224,8 @@ public class CoursePlanServiceImpl implements CoursePlanService {
                                Integer afterPeriodNo) {
         SchScheduleAdjustLog logEntity = new SchScheduleAdjustLog();
         logEntity.setAdjustCode("ADJ_" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase());
-        logEntity.setTermId(0L);
+        logEntity.setTermId(result.getTermId() == null ? 0L : result.getTermId());
+        logEntity.setSchoolYearId(result.getSchoolYearId() == null ? 0L : result.getSchoolYearId());
         logEntity.setSourceResultId(result.getId());
         logEntity.setAdjustType("MOVE");
         logEntity.setBeforeWeekdayNo(beforeWeekdayNo);
@@ -242,12 +258,14 @@ public class CoursePlanServiceImpl implements CoursePlanService {
 
     private String validateStandardAdjustConflict(SchScheduleResult currentResult,
                                                   Map<String, String> currentMeta,
+                                                  OrgTerm term,
                                                   String semester,
                                                   Integer targetWeekdayNo,
                                                   Integer targetPeriodNo) {
         LambdaQueryWrapper<SchScheduleResult> wrapper = new LambdaQueryWrapper<SchScheduleResult>()
                 .eq(SchScheduleResult::getDeleted, 0)
-                .eq(SchScheduleResult::getRemark, semester)
+                .eq(term != null, SchScheduleResult::getTermId, term == null ? null : term.getId())
+                .eq(term == null, SchScheduleResult::getRemark, semester)
                 .eq(SchScheduleResult::getWeekdayNo, targetWeekdayNo)
                 .eq(SchScheduleResult::getPeriodNo, targetPeriodNo)
                 .ne(SchScheduleResult::getId, currentResult.getId());
@@ -278,10 +296,11 @@ public class CoursePlanServiceImpl implements CoursePlanService {
         return null;
     }
 
-    private List<CoursePlanVo> listStandardPlans(String semester, String classNo, String teacherNo) {
+    private List<CoursePlanVo> listStandardPlans(OrgTerm term, String semester, String classNo, String teacherNo) {
         LambdaQueryWrapper<SchScheduleResult> resultWrapper = new LambdaQueryWrapper<>();
         resultWrapper.eq(SchScheduleResult::getDeleted, 0)
-                .eq(semester != null && !semester.isBlank(), SchScheduleResult::getRemark, semester)
+                .eq(term != null, SchScheduleResult::getTermId, term == null ? null : term.getId())
+                .eq(term == null && semester != null && !semester.isBlank(), SchScheduleResult::getRemark, semester)
                 .orderByAsc(SchScheduleResult::getWeekdayNo)
                 .orderByAsc(SchScheduleResult::getPeriodNo);
         List<SchScheduleResult> results = schScheduleResultService.list(resultWrapper);

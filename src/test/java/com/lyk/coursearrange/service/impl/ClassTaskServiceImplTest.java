@@ -23,6 +23,8 @@ import com.lyk.coursearrange.schedule.service.SchScheduleRunLogService;
 import com.lyk.coursearrange.schedule.service.SchScheduleRunDetailService;
 import com.lyk.coursearrange.schedule.vo.AdminClassVO;
 import com.lyk.coursearrange.schedule.vo.ScheduleExecutionDetailVO;
+import com.lyk.coursearrange.organization.entity.OrgTerm;
+import com.lyk.coursearrange.schedule.support.AcademicPeriodResolver;
 import com.lyk.coursearrange.schedule.vo.ScheduleRunLogVO;
 import com.lyk.coursearrange.schedule.vo.SchedulingTaskInput;
 import com.lyk.coursearrange.schedule.service.SchTaskService;
@@ -81,9 +83,46 @@ class ClassTaskServiceImplTest {
     @Mock
     private com.lyk.coursearrange.schedule.service.ScheduleResultWriteService scheduleResultWriteService;
 
+    /**
+     * 构造学期对象，供直接调用内部方法使用。
+     *
+     * @param semesterText 学期文本
+     * @return 学期
+     */
+    private OrgTerm stubTerm(String semesterText) {
+        OrgTerm term = new OrgTerm();
+        term.setId(10L);
+        term.setSchoolYearId(5L);
+        term.setSemesterText(semesterText);
+        return term;
+    }
+
+    /**
+     * 构造已解析学期的解析器 mock：返回固定学期，避免每个用例重复打桩。
+     *
+     * @param semesterText 学期文本
+     * @return 解析器 mock
+     */
+    private AcademicPeriodResolver stubResolver(String semesterText) {
+        AcademicPeriodResolver resolver = org.mockito.Mockito.mock(AcademicPeriodResolver.class);
+        OrgTerm term = new OrgTerm();
+        term.setId(10L);
+        term.setSchoolYearId(5L);
+        term.setSemesterText(semesterText);
+        org.mockito.Mockito.lenient().when(resolver.require(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(term);
+        org.mockito.Mockito.lenient().when(resolver.resolve(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any())).thenReturn(term);
+        org.mockito.Mockito.lenient().when(resolver.resolveForQuery(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any())).thenReturn(term);
+        org.mockito.Mockito.lenient().when(resolver.current()).thenReturn(term);
+        return resolver;
+    }
+
     @Test
     void buildSchedulingSuccessResponse_shouldExposeStandardOnlyStatus() {
         ClassTaskServiceImpl service = new ClassTaskServiceImpl();
+        ReflectionTestUtils.setField(service, "academicPeriodResolver", stubResolver("2025-2026-1"));
 
         ServerResponse<Map<String, Object>> response = service.buildSchedulingSuccessResponse(123L, 8);
 
@@ -96,6 +135,7 @@ class ClassTaskServiceImplTest {
     @Test
     void classScheduling_shouldReturnExecutionSummaryAndPersistRunDetails() {
         ClassTaskServiceImpl service = new ClassTaskServiceImpl();
+        ReflectionTestUtils.setField(service, "academicPeriodResolver", stubResolver("2025-2026-1"));
         ReflectionTestUtils.setField(service, "schTaskService", schTaskService);
         ReflectionTestUtils.setField(service, "resTeacherService", resTeacherService);
         ReflectionTestUtils.setField(service, "resCourseService", resCourseService);
@@ -178,7 +218,7 @@ class ClassTaskServiceImplTest {
             return true;
         });
 
-        ServerResponse<?> response = service.classScheduling("2025-2026-1");
+        ServerResponse<?> response = service.classScheduling(10L, "2025-2026-1");
 
         assertTrue(response.isSuccess());
         Map<?, ?> responseData = (Map<?, ?>) response.getData();
@@ -197,13 +237,15 @@ class ClassTaskServiceImplTest {
         assertEquals("2025秋季规则", responseData.get("effectiveScheduleRuleName"));
         assertEquals(2, responseData.get("effectiveTimeSlotCount"));
         assertEquals(true, responseData.get("timeSlotConfigApplied"));
-        verify(scheduleResultWriteService).replaceScheduleResults(eq("2025-2026-1"), eq(9001L), any(), eq(List.of(assignment)));
+        verify(scheduleResultWriteService).replaceScheduleResults(any(OrgTerm.class), eq("2025-2026-1"),
+                eq(9001L), any(), eq(List.of(assignment)));
         verify(schScheduleRunDetailService).replaceRunDetails(9001L, List.of(unscheduledTask));
     }
 
     @Test
     void classScheduling_shouldReturnSuccessMessageWhenAllTasksScheduled() {
         ClassTaskServiceImpl service = new ClassTaskServiceImpl();
+        ReflectionTestUtils.setField(service, "academicPeriodResolver", stubResolver("2025-2026-1"));
         ReflectionTestUtils.setField(service, "schTaskService", schTaskService);
         ReflectionTestUtils.setField(service, "resTeacherService", resTeacherService);
         ReflectionTestUtils.setField(service, "resCourseService", resCourseService);
@@ -260,7 +302,7 @@ class ClassTaskServiceImplTest {
             return true;
         });
 
-        ServerResponse<?> response = service.classScheduling("2025-2026-1");
+        ServerResponse<?> response = service.classScheduling(10L, "2025-2026-1");
 
         assertTrue(response.isSuccess());
         Map<?, ?> responseData = (Map<?, ?>) response.getData();
@@ -280,7 +322,7 @@ class ClassTaskServiceImplTest {
         when(schTaskService.list(org.mockito.ArgumentMatchers.<com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<SchTask>>any()))
                 .thenReturn(List.of());
 
-        List<SchedulingTaskInput> tasks = service.listSchedulingTasks("2025-2026-1");
+        List<SchedulingTaskInput> tasks = service.listSchedulingTasks(stubTerm("2025-2026-1"));
 
         assertTrue(tasks.isEmpty());
     }
@@ -288,6 +330,7 @@ class ClassTaskServiceImplTest {
     @Test
     void listSchedulingTasks_shouldMapStandardTaskToAlgorithmInput() {
         ClassTaskServiceImpl service = new ClassTaskServiceImpl();
+        ReflectionTestUtils.setField(service, "academicPeriodResolver", stubResolver("2025-2026-1"));
         ReflectionTestUtils.setField(service, "schTaskService", schTaskService);
         ReflectionTestUtils.setField(service, "resTeacherService", resTeacherService);
 
@@ -307,7 +350,7 @@ class ClassTaskServiceImplTest {
         when(resTeacherService.list(org.mockito.ArgumentMatchers.<com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<ResTeacher>>any()))
                 .thenReturn(List.of());
 
-        List<SchedulingTaskInput> tasks = service.listSchedulingTasks("2025-2026-1");
+        List<SchedulingTaskInput> tasks = service.listSchedulingTasks(stubTerm("2025-2026-1"));
 
         assertEquals(1, tasks.size());
         SchedulingTaskInput task = tasks.get(0);
@@ -328,6 +371,7 @@ class ClassTaskServiceImplTest {
     @Test
     void listSchedulingTasks_shouldSortByPriorityLevelDescThenIdAsc() {
         ClassTaskServiceImpl service = new ClassTaskServiceImpl();
+        ReflectionTestUtils.setField(service, "academicPeriodResolver", stubResolver("2025-2026-1"));
         ReflectionTestUtils.setField(service, "schTaskService", schTaskService);
         ReflectionTestUtils.setField(service, "resTeacherService", resTeacherService);
 
@@ -346,7 +390,7 @@ class ClassTaskServiceImplTest {
         when(resTeacherService.list(org.mockito.ArgumentMatchers.<com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<ResTeacher>>any()))
                 .thenReturn(List.of());
 
-        List<SchedulingTaskInput> tasks = service.listSchedulingTasks("2025-2026-1");
+        List<SchedulingTaskInput> tasks = service.listSchedulingTasks(stubTerm("2025-2026-1"));
 
         assertEquals(2, tasks.size());
         assertEquals("2501", tasks.get(0).getClassNo());
@@ -358,6 +402,7 @@ class ClassTaskServiceImplTest {
     @Test
     void listSchedulingTasks_shouldAttachTeacherHourLimitsFromTeacherResource() {
         ClassTaskServiceImpl service = new ClassTaskServiceImpl();
+        ReflectionTestUtils.setField(service, "academicPeriodResolver", stubResolver("2025-2026-1"));
         ReflectionTestUtils.setField(service, "schTaskService", schTaskService);
         ReflectionTestUtils.setField(service, "resTeacherService", resTeacherService);
 
@@ -377,7 +422,7 @@ class ClassTaskServiceImplTest {
         when(resTeacherService.list(org.mockito.ArgumentMatchers.<com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<ResTeacher>>any()))
                 .thenReturn(List.of(teacher));
 
-        List<SchedulingTaskInput> tasks = service.listSchedulingTasks("2025-2026-1");
+        List<SchedulingTaskInput> tasks = service.listSchedulingTasks(stubTerm("2025-2026-1"));
 
         assertEquals(1, tasks.size());
         assertEquals(18, tasks.get(0).getMaxWeekHours());
@@ -387,6 +432,7 @@ class ClassTaskServiceImplTest {
     @Test
     void listSchedulingTasks_shouldAttachTeacherForbiddenTimeSlotsFromTeacherRemark() {
         ClassTaskServiceImpl service = new ClassTaskServiceImpl();
+        ReflectionTestUtils.setField(service, "academicPeriodResolver", stubResolver("2025-2026-1"));
         ReflectionTestUtils.setField(service, "schTaskService", schTaskService);
         ReflectionTestUtils.setField(service, "resTeacherService", resTeacherService);
 
@@ -405,7 +451,7 @@ class ClassTaskServiceImplTest {
         when(resTeacherService.list(org.mockito.ArgumentMatchers.<com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<ResTeacher>>any()))
                 .thenReturn(List.of(teacher));
 
-        List<SchedulingTaskInput> tasks = service.listSchedulingTasks("2025-2026-1");
+        List<SchedulingTaskInput> tasks = service.listSchedulingTasks(stubTerm("2025-2026-1"));
 
         assertEquals(1, tasks.size());
         assertEquals(List.of("01", "06", "11"), tasks.get(0).getTeacherForbiddenTimeSlots());
@@ -414,6 +460,7 @@ class ClassTaskServiceImplTest {
     @Test
     void listSchedulingTasks_shouldAttachClassForbiddenTimeSlotsFromAdminClass() {
         ClassTaskServiceImpl service = new ClassTaskServiceImpl();
+        ReflectionTestUtils.setField(service, "academicPeriodResolver", stubResolver("2025-2026-1"));
         ReflectionTestUtils.setField(service, "schTaskService", schTaskService);
         ReflectionTestUtils.setField(service, "resTeacherService", resTeacherService);
         ReflectionTestUtils.setField(service, "adminClassService", adminClassService);
@@ -435,7 +482,7 @@ class ClassTaskServiceImplTest {
         when(adminClassService.listClassesByCodes(List.of("2501")))
                 .thenReturn(List.of(classInfo));
 
-        List<SchedulingTaskInput> tasks = service.listSchedulingTasks("2025-2026-1");
+        List<SchedulingTaskInput> tasks = service.listSchedulingTasks(stubTerm("2025-2026-1"));
 
         assertEquals(1, tasks.size());
         assertEquals(List.of("02", "07"), tasks.get(0).getClassForbiddenTimeSlots());
@@ -444,6 +491,7 @@ class ClassTaskServiceImplTest {
     @Test
     void countScheduleTasks_shouldReturnStandardCountOnly() {
         ClassTaskServiceImpl service = new ClassTaskServiceImpl();
+        ReflectionTestUtils.setField(service, "academicPeriodResolver", stubResolver("2025-2026-1"));
         ReflectionTestUtils.setField(service, "schTaskService", schTaskService);
         when(schTaskService.count(any())).thenReturn(0L);
 
@@ -455,6 +503,7 @@ class ClassTaskServiceImplTest {
     @Test
     void listRecentExecuteLogs_shouldMapStandardRunLogsToFrontendShape() {
         ClassTaskServiceImpl service = new ClassTaskServiceImpl();
+        ReflectionTestUtils.setField(service, "academicPeriodResolver", stubResolver("2025-2026-1"));
         ReflectionTestUtils.setField(service, "schScheduleRunLogService", schScheduleRunLogService);
         ReflectionTestUtils.setField(service, "sysUserService", sysUserService);
 
@@ -478,7 +527,7 @@ class ClassTaskServiceImplTest {
                 .thenReturn(List.of(log));
         when(sysUserService.listByIds(List.of(99L))).thenReturn(List.of(user));
 
-        List<ScheduleRunLogVO> logs = service.listRecentExecuteLogs("2025-2026-1", 10);
+        List<ScheduleRunLogVO> logs = service.listRecentExecuteLogs(10L, "2025-2026-1", 10);
 
         assertEquals(1, logs.size());
         assertEquals("2025-2026-1", logs.get(0).getSemester());
@@ -492,6 +541,7 @@ class ClassTaskServiceImplTest {
     @Test
     void listRecentExecuteLogs_shouldFallbackOperatorNameWhenOperatorUserIdIsNull() {
         ClassTaskServiceImpl service = new ClassTaskServiceImpl();
+        ReflectionTestUtils.setField(service, "academicPeriodResolver", stubResolver("2025-2026-1"));
         ReflectionTestUtils.setField(service, "schScheduleRunLogService", schScheduleRunLogService);
         ReflectionTestUtils.setField(service, "sysUserService", sysUserService);
 
@@ -510,7 +560,7 @@ class ClassTaskServiceImplTest {
         when(schScheduleRunLogService.list(org.mockito.ArgumentMatchers.<com.baomidou.mybatisplus.core.conditions.Wrapper<SchScheduleRunLog>>any()))
                 .thenReturn(List.of(log));
 
-        List<ScheduleRunLogVO> logs = service.listRecentExecuteLogs("2025-2026-1", 10);
+        List<ScheduleRunLogVO> logs = service.listRecentExecuteLogs(10L, "2025-2026-1", 10);
 
         assertEquals(1, logs.size());
         assertEquals("--", logs.get(0).getOperatorName());
@@ -520,6 +570,7 @@ class ClassTaskServiceImplTest {
     @Test
     void getExecutionDetail_shouldAggregateRunDetailAndGeneratedResultCount() {
         ClassTaskServiceImpl service = new ClassTaskServiceImpl();
+        ReflectionTestUtils.setField(service, "academicPeriodResolver", stubResolver("2025-2026-1"));
         ReflectionTestUtils.setField(service, "schScheduleRunLogService", schScheduleRunLogService);
         ReflectionTestUtils.setField(service, "schScheduleRunDetailService", schScheduleRunDetailService);
         ReflectionTestUtils.setField(service, "schScheduleResultService", schScheduleResultService);
@@ -582,6 +633,7 @@ class ClassTaskServiceImplTest {
     @Test
     void resolveSchedulingRuntimeContext_shouldUseTeachingTimeSlotsFromActiveRule() {
         ClassTaskServiceImpl service = new ClassTaskServiceImpl();
+        ReflectionTestUtils.setField(service, "academicPeriodResolver", stubResolver("2025-2026-1"));
         ReflectionTestUtils.setField(service, "scheduleConfigFacadeService", scheduleConfigFacadeService);
 
         CfgScheduleRule rule = new CfgScheduleRule();
@@ -612,6 +664,7 @@ class ClassTaskServiceImplTest {
     @Test
     void validateTeacherDayHourLimit_shouldRejectFixedTasksExceedingDailyLimit() {
         ClassTaskServiceImpl service = new ClassTaskServiceImpl();
+        ReflectionTestUtils.setField(service, "academicPeriodResolver", stubResolver("2025-2026-1"));
 
         SchedulingTaskInput firstTask = new SchedulingTaskInput();
         firstTask.setTeacherNo("T0001");
@@ -642,6 +695,7 @@ class ClassTaskServiceImplTest {
     @Test
     void validateTeacherForbiddenTimeSlots_shouldRejectFixedTasksInForbiddenSlots() {
         ClassTaskServiceImpl service = new ClassTaskServiceImpl();
+        ReflectionTestUtils.setField(service, "academicPeriodResolver", stubResolver("2025-2026-1"));
 
         SchedulingTaskInput fixedTask = new SchedulingTaskInput();
         fixedTask.setTeacherNo("T0001");
@@ -663,6 +717,7 @@ class ClassTaskServiceImplTest {
     @Test
     void validateClassForbiddenTimeSlots_shouldRejectFixedTasksInForbiddenSlots() {
         ClassTaskServiceImpl service = new ClassTaskServiceImpl();
+        ReflectionTestUtils.setField(service, "academicPeriodResolver", stubResolver("2025-2026-1"));
 
         SchedulingTaskInput fixedTask = new SchedulingTaskInput();
         fixedTask.setClassNo("25010001");
