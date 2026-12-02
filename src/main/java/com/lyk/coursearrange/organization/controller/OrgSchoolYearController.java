@@ -34,6 +34,14 @@ public class OrgSchoolYearController {
         return ServerResponse.ofSuccess(schoolYearService.listVOs());
     }
 
+    /**
+     * 学年汇总：按该学年全部学期聚合，排课率以任务数为分母。
+     */
+    @GetMapping("/{id}/summary")
+    public ServerResponse<?> summary(@PathVariable("id") Long id) {
+        return ServerResponse.ofSuccess(schoolYearService.summarize(id));
+    }
+
     @PostMapping
     public ServerResponse<?> create(@Validated @RequestBody OrgSchoolYearSaveRequest request) {
         return ServerResponse.ofSuccess(schoolYearService.saveYear(request));

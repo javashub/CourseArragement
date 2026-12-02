@@ -89,6 +89,15 @@ export function saveSchoolYear(data) {
 }
 
 /**
+ * 学年汇总：按该学年全部学期聚合任务、课时与排课完成度。
+ * @param {number|string} id 学年 id
+ * @returns {Promise} 学年汇总
+ */
+export function fetchSchoolYearSummary(id) {
+  return request.get(`/organization/school-years/${id}/summary`);
+}
+
+/**
  * 删除学年，仍挂有学期时后端会拒绝。
  * @param {number|string} id 学年 id
  * @returns {Promise} 删除结果

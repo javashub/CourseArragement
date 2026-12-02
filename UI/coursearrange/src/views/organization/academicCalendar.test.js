@@ -5,7 +5,9 @@ import {
   buildSemesterText,
   buildWeekStrip,
   calculateTermProgress,
+  formatRate,
   suggestSemesterText,
+  summarizeYear,
   termStateLabel,
   validateTermDates
 } from './academicCalendar.js';
@@ -67,4 +69,27 @@ test('buildWeekStrip：标记已过、当前与未来周次', () => {
   assert.deepEqual(strip.map((item) => item.state), ['past', 'current', 'future', 'future']);
   assert.equal(strip[1].week, 2);
   assert.deepEqual(buildWeekStrip(0, 0), []);
+});
+
+test('formatRate：空值显示 --，0 显示 0%', () => {
+  assert.equal(formatRate(96), '96%');
+  assert.equal(formatRate(0), '0%');
+  assert.equal(formatRate(47.5), '48%');
+  assert.equal(formatRate(null), '--');
+  assert.equal(formatRate(undefined), '--');
+});
+
+test('summarizeYear：计算剩余待排并标记空态', () => {
+  const summary = summarizeYear({
+    termCount: 2, inactiveTermCount: 1, taskCount: 49, totalHours: 1920,
+    scheduledTaskCount: 47, scheduleRate: 96, runCount: 1, adjustCount: 0
+  });
+  assert.equal(summary.scheduleRate, '96%');
+  assert.equal(summary.remainingTaskCount, 2);
+  assert.equal(summary.empty, false);
+
+  const empty = summarizeYear({});
+  assert.equal(empty.scheduleRate, '0%');
+  assert.equal(empty.remainingTaskCount, 0);
+  assert.equal(empty.empty, true);
 });

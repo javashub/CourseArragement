@@ -154,6 +154,41 @@ export function buildWeekStrip(weekCount, currentWeek) {
 }
 
 /**
+ * 格式化百分比：空值显示 --，其余取整后加百分号。
+ * @param {number|null|undefined} value 百分比
+ * @returns {string} 展示文本
+ */
+export function formatRate(value) {
+  if (value === null || value === undefined || value === '' || Number.isNaN(Number(value))) {
+    return '--';
+  }
+  return `${Math.round(Number(value))}%`;
+}
+
+/**
+ * 整理学年汇总，供页面直接渲染 KPI。
+ * 说明：排课率以任务数为分母，剩余待排数为两者差值，负值归零。
+ * @param {Object} summary 后端汇总
+ * @returns {Object} 页面使用的汇总
+ */
+export function summarizeYear(summary = {}) {
+  const taskCount = Number(summary.taskCount ?? 0);
+  const scheduledTaskCount = Number(summary.scheduledTaskCount ?? 0);
+  return {
+    termCount: Number(summary.termCount ?? 0),
+    inactiveTermCount: Number(summary.inactiveTermCount ?? 0),
+    taskCount,
+    totalHours: Number(summary.totalHours ?? 0),
+    scheduledTaskCount,
+    runCount: Number(summary.runCount ?? 0),
+    adjustCount: Number(summary.adjustCount ?? 0),
+    scheduleRate: formatRate(summary.scheduleRate ?? 0),
+    remainingTaskCount: Math.max(0, taskCount - scheduledTaskCount),
+    empty: taskCount === 0
+  };
+}
+
+/**
  * 状态文案，供列表与详情复用。
  * @param {string} state 状态
  * @returns {string} 文案

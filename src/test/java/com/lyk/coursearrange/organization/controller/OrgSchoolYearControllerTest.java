@@ -4,6 +4,7 @@ import com.lyk.coursearrange.common.ServerResponse;
 import com.lyk.coursearrange.organization.entity.OrgSchoolYear;
 import com.lyk.coursearrange.organization.request.OrgSchoolYearSaveRequest;
 import com.lyk.coursearrange.organization.service.OrgSchoolYearService;
+import com.lyk.coursearrange.organization.vo.SchoolYearSummaryVO;
 import com.lyk.coursearrange.organization.vo.SchoolYearVO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -50,6 +51,20 @@ class OrgSchoolYearControllerTest {
         ServerResponse<?> response = controller.create(request);
 
         assertEquals(saved, response.getData());
+    }
+
+    @Test
+    void summary_shouldDelegateToService() {
+        OrgSchoolYearController controller = new OrgSchoolYearController(schoolYearService);
+        SchoolYearSummaryVO summary = SchoolYearSummaryVO.builder()
+                .yearId(5L).yearName("2025-2026学年").taskCount(49L).scheduleRate(96).build();
+        when(schoolYearService.summarize(5L)).thenReturn(summary);
+
+        ServerResponse<?> response = controller.summary(5L);
+
+        assertTrue(response.isSuccess());
+        assertEquals(summary, response.getData());
+        verify(schoolYearService).summarize(5L);
     }
 
     @Test

@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>C · 学年卡片 + 学期表 + 学年汇总带</title>
+<link rel="stylesheet" href="../config-preview/base.css">
+<style>
+  .page { gap: 10px; }
+  .layout { display: grid; grid-template-columns: 244px minmax(0, 1fr); gap: 12px; align-items: start; }
+  .refs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .ref { display: flex; align-items: center; gap: 10px; padding: 11px 14px; }
+  .ref__k { color: var(--ink-2); font-size: 12px; font-weight: 600; }
+  .ref__v { margin-left: auto; color: var(--brand); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .ref__s { color: var(--muted-3); font-size: 10.5px; }
+
+  /* 周历：学期周数是后续「按周排课」的基准，提前可视化出来 */
+  .weeks-card { padding: 12px 16px 14px; }
+  .weeks-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .weeks-title { font-size: 13px; font-weight: 600; }
+  .weeks-hint { color: var(--muted); font-size: 11px; }
+  .weeks { display: flex; gap: 5px; flex-wrap: wrap; }
+  .week {
+    flex: 1; min-width: 0;
+    padding: 6px 0; border-radius: 7px;
+    border: 1px solid var(--line); background: var(--surface-2);
+    color: var(--muted); font-size: 10px; text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .week.past { border-color: #d9e6f8; background: #f4f8ff; color: #5a7aa8; }
+  .week.now { border-color: transparent; background: var(--grad); color: #fff; font-weight: 700; }
+  .week.holiday { background: repeating-linear-gradient(135deg,#f9fbfe,#f9fbfe 4px,#eef3fa 4px,#eef3fa 8px); color: var(--muted-3); }
+
+  /* 左：学年列表 */
+  .years { display: flex; flex-direction: column; min-height: 0; }
+  .years__head { display: flex; align-items: center; gap: 8px; padding: 11px 14px 9px; border-bottom: 1px solid var(--line); }
+  .years__title { font-size: 13px; font-weight: 600; }
+  .years__body { display: flex; flex-direction: column; gap: 6px; padding: 10px; overflow: auto; }
+  .year {
+    position: relative; display: flex; flex-direction: column; gap: 3px;
+    padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--surface); cursor: pointer;
+  }
+  .year:hover { border-color: #c9ddff; }
+  .year.on { border-color: #b9d3ff; background: linear-gradient(180deg, #f6faff 0%, #fff 62%); }
+  .year.on::after { position: absolute; inset: 0 auto 0 0; width: 3px; border-radius: 3px 0 0 3px; background: var(--grad); content: ''; }
+  .year__top { display: flex; align-items: center; gap: 6px; }
+  .year__name { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+  .year__range { color: var(--muted-3); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .year__figs { display: flex; gap: 10px; color: var(--muted); font-size: 10px; }
+  .year__figs b { color: var(--ink-2); font-weight: 600; }
+  .years__add { margin: 2px 10px 12px; }
+
+  /* 右：学期表 */
+  .terms { display: flex; flex-direction: column; min-height: 0; }
+  .terms__head { display: flex; align-items: center; gap: 10px; padding: 11px 16px 9px; border-bottom: 1px solid var(--line); }
+  .terms__title { font-size: 13.5px; font-weight: 600; }
+  .terms__hint { color: var(--muted); font-size: 11.5px; }
+  .terms__table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .terms__table th {
+    padding: 8px 12px; border-bottom: 1px solid var(--line);
+    background: var(--surface-2); color: var(--muted);
+    font-size: 10.5px; font-weight: 600; text-align: left; white-space: nowrap;
+  }
+  .terms__table td { padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .terms__table tr:last-child td { border-bottom: 0; }
+  .term-name { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .term-name b { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+  .term-code { overflow: hidden; color: var(--muted-3); font-family: var(--mono, monospace); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+  .date { color: var(--ink-2); font-variant-numeric: tabular-nums; font-size: 11.5px; white-space: nowrap; }
+  .date small { display: block; color: var(--muted-3); font-size: 10px; }
+  .weekbar { display: flex; align-items: center; gap: 8px; }
+  .weekbar__track { position: relative; width: 92px; height: 5px; border-radius: 3px; background: #e8eef7; }
+  .weekbar__fill { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--grad); }
+  .weekbar__text { color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .row-actions { display: flex; gap: 8px; white-space: nowrap; }
+  .link { color: var(--brand); font-size: 11px; font-weight: 600; cursor: pointer; }
+  .link--danger { color: #c2410c; }
+  .link--muted { color: var(--muted-3); cursor: not-allowed; }
+
+  /* 底部：当前学期与影响 */
+  .current {
+    display: flex; align-items: center; gap: 14px;
+    padding: 10px 16px; border-top: 1px solid var(--line); background: var(--surface-2);
+  }
+  .current__label { display: flex; align-items: center; gap: 6px; color: var(--brand); font-size: 11.5px; font-weight: 700; }
+  .current__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 3px rgb(14 165 164 / 16%); }
+  .current__name { color: var(--ink); font-size: 12.5px; font-weight: 600; }
+  .current__meta { color: var(--muted); font-size: 11px; }
+  .current__effects { display: flex; gap: 8px; margin-left: auto; }
+  .effect { padding: 3px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--muted-2); font-size: 10.5px; }
+
+  .tip { margin-top: 2px; color: var(--muted-3); font-size: 10.5px; }
+
+  /* 学年汇总带 */
+  .summary { padding: 10px 14px 11px; }
+  .summary__head { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+  .summary__title { font-size: 13px; font-weight: 600; }
+  .summary__hint { color: var(--muted); font-size: 11px; }
+  .summary__grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) minmax(180px, 1.4fr); gap: 10px; align-items: center; }
+  .metric { display: flex; flex-direction: column; gap: 2px; }
+  .metric__label { color: var(--muted); font-size: 10.5px; }
+  .metric__value { color: var(--ink); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .metric__value small { margin-left: 2px; color: var(--muted-3); font-size: 10px; font-weight: 500; }
+  .rate { display: flex; flex-direction: column; gap: 5px; }
+  .rate__top { display: flex; align-items: baseline; gap: 6px; }
+  .rate__num { color: var(--brand); font-size: 16px; font-weight: 700; }
+  .rate__label { color: var(--muted); font-size: 10.5px; }
+  .rate__track { height: 6px; border-radius: 4px; background: #e8eef7; overflow: hidden; }
+  .rate__fill { display: block; height: 100%; width: 96%; border-radius: 4px; background: var(--grad); }
+  .rate__foot { color: var(--muted-3); font-size: 10px; }
+  .pct { color: var(--ink-2); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+  <aside class="side">
+    <div class="logo">
+      <span class="logo__mark">排</span>
+      <span>
+        <div class="logo__text">课程排课系统</div>
+        <div class="logo__sub">CourseArrange V2</div>
+      </span>
+    </div>
+    <div class="nav-group">工作</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M9 20V9"/></svg>工作台</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>排课任务</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>课表管理</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>基础数据</div>
+    <div class="nav-group">组织架构</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 4v8l5 3"/></svg>校区管理</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V8l7-4 7 4v13"/></svg>学院管理</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v18H6zM9 7h6M9 11h6M9 15h4"/></svg>学段管理</div>
+    <div class="nav-item on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18M8 15h3"/></svg>学年学期</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v6c0 4-3.4 7-8 8-4.6-1-8-4-8-8V7l8-4Z"/></svg>行政区划</div>
+    <div class="nav-foot">GA · 运行中</div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <span class="crumb">组织架构 <span style="color:var(--muted-3)">/</span> <b>学年学期</b></span>
+      <span class="topbar__right"><span class="tag tag--line">2025-2026 学年 · 上学期</span><span class="avatar">系</span><span>系统管理员</span></span>
+    </div>
+
+    <div class="page">
+      <div class="page-head">
+        <div>
+          <div class="page-title">学年学期</div>
+          <div class="page-desc">学年为父、学期为子。当前学期决定课程任务的默认学期、配置作用域与课表默认视图，全局只能有一个。</div>
+        </div>
+        <div class="page-head__actions">
+          <button class="btn btn--ghost">按学年批量生成学期</button>
+          <button class="btn btn--soft">新建学年</button>
+          <button class="btn btn--primary">新建学期</button>
+        </div>
+      </div>
+
+      <!-- 学年汇总：只读聚合，口径为该学年全部学期 -->
+      <section class="card summary">
+        <div class="summary__head">
+          <span class="summary__title">2025-2026学年 · 学年汇总</span>
+          <span class="summary__hint">按该学年全部学期合计，排课率 = 已排课任务 / 任务总数</span>
+          <span class="tag tag--line" style="margin-left:auto">含 0 个停用学期</span>
+        </div>
+        <div class="summary__grid">
+          <div class="metric"><span class="metric__label">学期数</span><span class="metric__value">2<small>个</small></span></div>
+          <div class="metric"><span class="metric__label">排课任务</span><span class="metric__value">49<small>条</small></span></div>
+          <div class="metric"><span class="metric__label">计划课时</span><span class="metric__value">1920<small>课时</small></span></div>
+          <div class="metric"><span class="metric__label">已排课任务</span><span class="metric__value">47<small>条</small></span></div>
+          <div class="metric"><span class="metric__label">执行次数</span><span class="metric__value">1<small>次</small></span></div>
+          <div class="metric"><span class="metric__label">调课次数</span><span class="metric__value">0<small>次</small></span></div>
+          <div class="rate">
+            <div class="rate__top"><span class="rate__num">96%</span><span class="rate__label">排课率</span></div>
+            <span class="rate__track"><span class="rate__fill"></span></span>
+            <span class="rate__foot">47 / 49 条任务已生成课表 · 剩余 2 条待排</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="layout">
+        <section class="card years">
+          <div class="years__head">
+            <span class="years__title">学年</span>
+            <span class="tag tag--line" style="margin-left:auto">2 个</span>
+          </div>
+          <div class="years__body">
+            <div class="year">
+              <div class="year__top"><span class="year__name">2024-2025 学年</span></div>
+              <div class="year__range">2024-09-01 → 2025-07-15</div>
+              <div class="year__figs"><span>学期 <b>2</b></span><span>状态 <b>已结束</b></span></div>
+            </div>
+            <div class="year on">
+              <div class="year__top"><span class="year__name">2025-2026 学年</span><span class="tag tag--brand" style="margin-left:auto">当前</span></div>
+              <div class="year__range">2025-09-01 → 2026-07-15</div>
+              <div class="year__figs"><span>学期 <b>2</b></span><span>任务 <b>49</b></span></div>
+            </div>
+            <div class="year">
+              <div class="year__top"><span class="year__name">2026-2027 学年</span><span class="tag tag--warn" style="margin-left:auto">未开学</span></div>
+              <div class="year__range">2026-09-01 → 2027-07-15</div>
+              <div class="year__figs"><span>学期 <b>2</b></span><span>任务 <b>0</b></span></div>
+            </div>
+            <div class="tip">学年只决定范围；真正影响排课与课表的是「当前学期」。</div>
+          </div>
+          <button class="btn btn--ghost years__add">+ 新建学年</button>
+        </section>
+
+        <section class="card terms">
+          <div class="terms__head">
+            <span class="terms__title">2025-2026 学年 · 学期</span>
+            <span class="terms__hint">停用前该学期仍可查看历史课表，但不再出现在任务与配置的默认选项里</span>
+            <span class="tag tag--brand" style="margin-left:auto">当前学年</span>
+          </div>
+
+          <table class="terms__table">
+            <thead>
+              <tr>
+                <th style="width:236px">学期</th>
+                <th style="width:182px">起止日期</th>
+                <th style="width:136px">周数进度</th>
+                <th style="width:84px">任务数</th>
+                <th style="width:96px">完成率</th>
+                <th style="width:90px">状态</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <div class="term-name"><b>2025-2026学年第一学期</b><span class="tag tag--teal">当前</span></div>
+                  <div class="term-code">SE26T251 · semester 2025-2026-1</div>
+                </td>
+                <td class="date">2025-09-01 → 2026-01-17<small>共 20 周</small></td>
+                <td>
+                  <div class="weekbar">
+                    <span class="weekbar__track"><span class="weekbar__fill" style="width:62%"></span></span>
+                    <span class="weekbar__text">第 12 / 20 周</span>
+                  </div>
+                </td>
+                <td class="date">49</td>
+                <td><span class="pct">96%</span></td>
+                <td><span class="tag tag--teal">启用</span></td>
+                <td>
+                  <div class="row-actions">
+                    <span class="link">编辑</span>
+                    <span class="link">设为当前</span>
+                    <span class="link link--muted">删除</span>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <div class="term-name"><b>2025-2026学年第二学期</b></div>
+                  <div class="term-code">SE26T252 · semester 2025-2026-2</div>
+                </td>
+                <td class="date">2026-02-23 → 2026-07-11<small>共 20 周</small></td>
+                <td>
+                  <div class="weekbar">
+                    <span class="weekbar__track"><span class="weekbar__fill" style="width:0%"></span></span>
+                    <span class="weekbar__text">未开始</span>
+                  </div>
+                </td>
+                <td class="date">0</td>
+                <td><span class="pct">0%</span></td>
+                <td><span class="tag tag--teal">启用</span></td>
+                <td>
+                  <div class="row-actions">
+                    <span class="link">编辑</span>
+                    <span class="link">设为当前</span>
+                    <span class="link link--danger">删除</span>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <div class="term-name"><b>2025-2026学年暑期学期</b></div>
+                  <div class="term-code">SE26T253 · semester 2025-2026-S</div>
+                </td>
+                <td class="date">2026-07-13 → 2026-08-23<small>共 6 周</small></td>
+                <td>
+                  <div class="weekbar">
+                    <span class="weekbar__track"><span class="weekbar__fill" style="width:0%"></span></span>
+                    <span class="weekbar__text">未开始</span>
+                  </div>
+                </td>
+                <td class="date">0</td>
+                <td><span class="pct">0%</span></td>
+                <td><span class="tag" style="background:#f4f7fb;color:var(--muted-3)">停用</span></td>
+                <td>
+                  <div class="row-actions">
+                    <span class="link">编辑</span>
+                    <span class="link link--muted">设为当前</span>
+                    <span class="link link--danger">删除</span>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="current">
+            <span class="current__label"><span class="current__dot"></span>当前学期</span>
+            <span class="current__name">2025-2026学年第一学期</span>
+            <span class="current__meta">第 12 周 / 共 20 周 · 2025-09-01 起</span>
+            <span class="current__effects">
+              <span class="effect">任务表单默认学期</span>
+              <span class="effect">配置作用域默认值</span>
+              <span class="effect">课表默认视图</span>
+            </span>
+          </div>
+        </section>
+      </div>
+
+      <!-- 引用面：让管理员知道学期档案被哪些功能消费，避免「建了没人用」 -->
+      <div class="refs">
+        <div class="card ref">
+          <span class="ref__k">课程任务</span>
+          <span class="ref__s">按学期筛选与排课</span>
+          <span class="ref__v">49 条</span>
+        </div>
+        <div class="card ref">
+          <span class="ref__k">系统配置</span>
+          <span class="ref__s">学期层覆盖规则与开关</span>
+          <span class="ref__v">1 个档案</span>
+        </div>
+        <div class="card ref">
+          <span class="ref__k">课表视图</span>
+          <span class="ref__s">默认打开当前学期</span>
+          <span class="ref__v">20 周</span>
+        </div>
+      </div>
+
+      <div class="card weeks-card">
+        <div class="weeks-head">
+          <span class="weeks-title">2025-2026学年第一学期 · 周历</span>
+          <span class="weeks-hint">学期总周数是后续「按周排课」与「按周看课表」的基准；今日为第 12 周</span>
+          <span class="tag tag--brand" style="margin-left:auto">共 20 周</span>
+        </div>
+        <div class="weeks">
+          <span class="week past">1</span><span class="week past">2</span><span class="week past">3</span><span class="week past">4</span>
+          <span class="week past">5</span><span class="week past">6</span><span class="week past">7</span><span class="week past">8</span>
+          <span class="week past">9</span><span class="week past">10</span><span class="week past">11</span><span class="week now">12</span>
+          <span class="week">13</span><span class="week">14</span><span class="week">15</span><span class="week">16</span>
+          <span class="week">17</span><span class="week">18</span><span class="week holiday">19</span><span class="week holiday">20</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

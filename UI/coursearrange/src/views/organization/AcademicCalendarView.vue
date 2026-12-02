@@ -11,6 +11,36 @@
       </template>
     </PageHeader>
 
+    <!-- 学年汇总：只读聚合，口径为该学年全部学期 -->
+    <section v-loading="summaryLoading" class="card summary">
+      <header class="summary__head">
+        <span class="card__title">{{ selectedYear?.yearName || '学年' }} · 学年汇总</span>
+        <span class="card__hint">按该学年全部学期合计，排课率 = 已排课任务 / 任务总数</span>
+        <span class="tag tag--line" style="margin-left:auto">含 {{ summaryView.inactiveTermCount }} 个停用学期</span>
+      </header>
+      <div v-if="summaryError" class="summary__error" role="alert">
+        <span>{{ summaryError }}</span>
+        <el-button size="small" @click="loadSummary">重试</el-button>
+      </div>
+      <template v-else>
+        <div class="summary__grid">
+          <div class="metric"><span class="metric__label">学期数</span><span class="metric__value">{{ summaryView.termCount }}<small>个</small></span></div>
+          <div class="metric"><span class="metric__label">排课任务</span><span class="metric__value">{{ summaryView.taskCount }}<small>条</small></span></div>
+          <div class="metric"><span class="metric__label">计划课时</span><span class="metric__value">{{ summaryView.totalHours }}<small>课时</small></span></div>
+          <div class="metric"><span class="metric__label">已排课任务</span><span class="metric__value">{{ summaryView.scheduledTaskCount }}<small>条</small></span></div>
+          <div class="metric"><span class="metric__label">执行次数</span><span class="metric__value">{{ summaryView.runCount }}<small>次</small></span></div>
+          <div class="metric"><span class="metric__label">调课次数</span><span class="metric__value">{{ summaryView.adjustCount }}<small>次</small></span></div>
+          <div class="rate">
+            <div class="rate__top"><span class="rate__num">{{ summaryView.scheduleRate }}</span><span class="rate__label">排课率</span></div>
+            <span class="rate__track"><span class="rate__fill" :style="{ width: rateWidth }"></span></span>
+            <span class="rate__foot">
+              {{ summaryView.empty ? '该学年还没有排课任务' : `${summaryView.scheduledTaskCount} / ${summaryView.taskCount} 条任务已生成课表 · 剩余 ${summaryView.remainingTaskCount} 条待排` }}
+            </span>
+          </div>
+        </div>
+      </template>
+    </section>
+
     <div class="calendar-layout">
       <!-- 左：学年列表 -->
       <section class="card years">
@@ -58,9 +88,10 @@
               <tr>
                 <th style="width:210px">学期</th>
                 <th style="width:160px">起止日期</th>
-                <th style="width:132px">周数进度</th>
+                <th class="col-progress" style="width:124px">周数进度</th>
                 <th style="width:58px">任务数</th>
-                <th style="width:64px">状态</th>
+                <th style="width:76px">完成率</th>
+                <th style="width:76px">状态</th>
                 <th>操作</th>
               </tr>
             </thead>
@@ -74,10 +105,11 @@
                   <div class="term-code">{{ term.termCode }} · semester {{ term.semesterText }}</div>
                 </td>
                 <td class="date">
-                  {{ term.startDate }} → {{ term.endDate }}
+                  <span class="date__line">{{ term.startDate }}</span>
+                  <span class="date__line">→ {{ term.endDate }}</span>
                   <small>共 {{ term.weekCount }} 周</small>
                 </td>
-                <td>
+                <td class="col-progress">
                   <div class="weekbar">
                     <span class="weekbar__track">
                       <span class="weekbar__fill" :style="{ width: progressOf(term).percent + '%' }"></span>
@@ -86,6 +118,7 @@
                   </div>
                 </td>
                 <td class="date">{{ term.taskCount || 0 }}</td>
+                <td><span class="pct">{{ rateOf(term) }}</span></td>
                 <td>
                   <span class="tag" :class="term.status === 1 ? 'tag--teal' : 'tag--line'">
                     {{ term.status === 1 ? '启用' : '停用' }}
@@ -112,7 +145,7 @@
                 </td>
               </tr>
               <tr v-if="!termsOfYear.length">
-                <td colspan="6" class="empty-cell">该学年下还没有学期</td>
+                <td colspan="7" class="empty-cell">该学年下还没有学期</td>
               </tr>
             </tbody>
           </table>
@@ -223,13 +256,14 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import PageHeader from '@/components/PageHeader.vue';
 import {
   deleteSchoolYear,
   deleteTerm,
   fetchSchoolYearList,
+  fetchSchoolYearSummary,
   fetchTermList,
   saveSchoolYear,
   saveTerm,
@@ -238,7 +272,9 @@ import {
 import {
   buildSemesterText,
   buildWeekStrip,
+  formatRate,
   suggestSemesterText,
+  summarizeYear,
   calculateTermProgress,
   termStateLabel,
   validateTermDates
@@ -250,6 +286,9 @@ const years = ref([]);
 const terms = ref([]);
 const selectedYearId = ref(null);
 
+const summary = ref(null);
+const summaryLoading = ref(false);
+const summaryError = ref('');
 const yearDialogVisible = ref(false);
 const termDialogVisible = ref(false);
 
@@ -283,6 +322,30 @@ const weekStrip = computed(() => {
   return buildWeekStrip(weekFocusTerm.value.weekCount, progress.currentWeek);
 });
 
+/** 学年汇总的展示口径。 */
+const summaryView = computed(() => summarizeYear(summary.value || {}));
+
+/** 排课率进度条宽度，限制在 0~100。 */
+const rateWidth = computed(() => `${Math.min(100, Math.max(0, Number(summary.value?.scheduleRate ?? 0)))}%`);
+
+/** termId → 学期排课率，供学期表完成率列使用。 */
+const termRateMap = computed(() => {
+  const map = {};
+  for (const item of summary.value?.terms || []) {
+    map[item.termId] = item.scheduleRate;
+  }
+  return map;
+});
+
+/**
+ * 取学期完成率文本，汇总缺失时显示 --。
+ * @param {Object} term 学期
+ * @returns {string} 百分比文本
+ */
+function rateOf(term) {
+  return termRateMap.value[term.id] === undefined ? '--' : formatRate(termRateMap.value[term.id]);
+}
+
 /** 学期表单的日期校验。 */
 const termValidation = computed(() => validateTermDates(termForm));
 
@@ -309,6 +372,7 @@ function createDefaultTerm() {
  * 加载学年与学期列表。
  */
 async function loadAll() {
+  const yearIdBeforeLoad = selectedYearId.value;
   loading.value = true;
   try {
     const [yearRes, termRes] = await Promise.all([fetchSchoolYearList(), fetchTermList()]);
@@ -322,10 +386,36 @@ async function loadAll() {
   } finally {
     loading.value = false;
   }
+  // 选中学年发生变化时由 watch 负责加载，避免重复请求
+  if (selectedYearId.value === yearIdBeforeLoad) {
+    await loadSummary();
+  }
 }
 
 function selectYear(year) {
   selectedYearId.value = year.id;
+}
+
+/**
+ * 加载选中学年的汇总，失败只降级汇总区块。
+ */
+async function loadSummary() {
+  if (!selectedYearId.value) {
+    summary.value = null;
+    summaryError.value = '';
+    return;
+  }
+  summaryLoading.value = true;
+  summaryError.value = '';
+  try {
+    const response = await fetchSchoolYearSummary(selectedYearId.value);
+    summary.value = response.data || null;
+  } catch (error) {
+    summary.value = null;
+    summaryError.value = '学年汇总加载失败，可重试';
+  } finally {
+    summaryLoading.value = false;
+  }
 }
 
 function formatRange(year) {
@@ -447,6 +537,10 @@ async function makeCurrent(term) {
   await loadAll();
 }
 
+watch(selectedYearId, () => {
+  loadSummary();
+});
+
 onMounted(loadAll);
 </script>
 
@@ -456,6 +550,108 @@ onMounted(loadAll);
   flex-direction: column;
   gap: 12px;
   min-height: 100%;
+}
+
+.summary {
+  padding: 10px 14px 12px;
+}
+
+.summary__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.summary__grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr)) minmax(180px, 1.4fr);
+  gap: 10px;
+  align-items: center;
+}
+
+.summary__error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #b45309;
+  font-size: 12px;
+}
+
+.metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.metric__label {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.metric__value {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.metric__value small {
+  margin-left: 2px;
+  color: var(--muted-3);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.rate {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.rate__top {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.rate__num {
+  color: var(--brand);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.rate__label {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.rate__track {
+  height: 6px;
+  border-radius: 4px;
+  background: #e8eef7;
+  overflow: hidden;
+}
+
+.rate__fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--grad);
+}
+
+.rate__foot {
+  overflow: hidden;
+  color: var(--muted-3);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pct {
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .calendar-layout {
@@ -662,6 +858,11 @@ onMounted(loadAll);
   font-variant-numeric: tabular-nums;
 }
 
+.date__line {
+  display: block;
+  white-space: nowrap;
+}
+
 .date small {
   display: block;
   color: var(--muted-3);
@@ -797,6 +998,12 @@ onMounted(loadAll);
   background: var(--grad);
   color: #fff;
   font-weight: 700;
+}
+
+@media (max-width: 1360px) {
+  .col-progress {
+    display: none;
+  }
 }
 
 @media (max-height: 840px) {
