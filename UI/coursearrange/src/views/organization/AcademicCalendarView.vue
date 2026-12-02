@@ -111,7 +111,7 @@
                     />
                     <b>{{ term.termName }}</b>
                   </div>
-                  <div class="term-code">{{ term.termCode }} · semester {{ term.semesterText }}</div>
+                  <div class="term-code">{{ term.termCode }} · {{ term.semesterText }}</div>
                 </td>
                 <td class="date">
                   <span class="date__line">{{ term.startDate }}</span>
@@ -252,6 +252,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import PageHeader from '@/components/PageHeader.vue';
 import { useNow } from '@/composables/useNow';
+import { useAcademicPeriodStore } from '@/stores/academicPeriod';
 import {
   deleteSchoolYear,
   deleteTerm,
@@ -275,6 +276,8 @@ import {
 
 // 时间基准：每分钟推进一次，周历与「第 N 周」无需刷新即可跨周更新
 const { now } = useNow();
+// 顶栏学年学期切换器：设为当前学期后需要与它对齐
+const periodStore = useAcademicPeriodStore();
 
 const loading = ref(false);
 const saving = ref(false);
@@ -528,6 +531,13 @@ async function makeCurrent(term) {
   );
   await setCurrentTerm(term.id);
   ElMessage.success('当前学期已切换');
+  // 顶栏切换器跟随新的当前学期，其它依赖全局学期的页面会随之刷新
+  try {
+    await periodStore.loadOptions(true);
+    periodStore.selectCurrentTerm();
+  } catch (error) {
+    // 档案刷新失败不影响本次切换结果
+  }
   await loadAll();
 }
 

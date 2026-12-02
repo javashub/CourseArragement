@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   buildTermOptions,
   buildYearOptions,
+  pickCurrentTerm,
   pickDefaultTerm,
   resolveSelection,
   serializePeriod
@@ -49,4 +50,10 @@ test('resolveSelection：恢复有效选择，失效时回落默认学期', () =
 test('serializePeriod：只保留 id', () => {
   assert.deepEqual(serializePeriod({ yearId: 5, termId: 10, extra: 'x' }), { yearId: 5, termId: 10 });
   assert.deepEqual(serializePeriod({}), { yearId: null, termId: null });
+});
+
+test('pickCurrentTerm：返回学期档案中的当前学期', () => {
+  assert.equal(pickCurrentTerm(TERMS).id, 10);
+  assert.equal(pickCurrentTerm(TERMS.map((term) => ({ ...term, isCurrent: 0 }))), null);
+  assert.equal(pickCurrentTerm([]), null);
 });

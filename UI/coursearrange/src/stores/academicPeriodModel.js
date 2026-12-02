@@ -67,6 +67,18 @@ export function pickDefaultTerm(terms = []) {
 }
 
 /**
+ * 取学期档案里标记为当前的学期。
+ * @param {Array} terms 学期列表
+ * @returns {Object|null} 当前学期，没有则为 null
+ */
+export function pickCurrentTerm(terms = []) {
+  if (!Array.isArray(terms)) {
+    return null;
+  }
+  return terms.find((term) => term?.isCurrent === 1) || null;
+}
+
+/**
  * 校验恢复的选择是否仍然有效，失效时回落到默认学期。
  * @param {Array} terms 学期列表
  * @param {{yearId: number|null, termId: number|null}} persisted 已持久化的选择

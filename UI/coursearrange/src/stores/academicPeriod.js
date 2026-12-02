@@ -4,6 +4,7 @@ import { getStorage, setStorage } from '@/utils/storage';
 import {
   buildTermOptions,
   buildYearOptions,
+  pickCurrentTerm,
   pickDefaultTerm,
   resolveSelection,
   serializePeriod
@@ -65,6 +66,19 @@ export const useAcademicPeriodStore = defineStore('academicPeriod', {
       this.termId = term ? term.id : null;
       this.yearId = term ? term.schoolYearId : this.yearId;
       this.persist();
+    },
+    /**
+     * 对齐到学期档案里的当前学期。
+     * 说明：用户主动「设为当前学期」后调用，让顶栏与世界状态一致；没有当前学期时保持原选择。
+     * @returns {boolean} 是否成功对齐
+     */
+    selectCurrentTerm() {
+      const current = pickCurrentTerm(this.terms);
+      if (!current) {
+        return false;
+      }
+      this.setTerm(current.id);
+      return true;
     },
     /**
      * 切换学年：优先保留该学年下的当前学期。
