@@ -116,6 +116,27 @@ class OrgSchoolYearSummaryTest {
     }
 
     @Test
+    void listVOs_shouldDeriveCurrentYearFromCurrentTerm() {
+        OrgSchoolYearServiceImpl service = newService();
+        OrgSchoolYear oldYear = year(5L, "2025-2026学年");
+        oldYear.setIsCurrent(1);
+        OrgSchoolYear newYear = year(14L, "2026-2027学年");
+        newYear.setIsCurrent(0);
+        when(schoolYearMapper.selectList(any())).thenReturn(List.of(oldYear, newYear));
+        OrgTerm currentTerm = term(43L, "第一学期", "2026-2027-1", 1);
+        currentTerm.setSchoolYearId(14L);
+        currentTerm.setIsCurrent(1);
+        when(termMapper.selectList(any())).thenReturn(List.of(currentTerm));
+        when(schTaskMapper.selectMaps(any())).thenReturn(List.of());
+
+        var years = service.listVOs();
+
+        // 学年表里旧值是 2025-2026，但当前学期属于 2026-2027，展示必须以学期为准
+        assertEquals(0, years.stream().filter(y -> y.getId().equals(5L)).findFirst().orElseThrow().getIsCurrent());
+        assertEquals(1, years.stream().filter(y -> y.getId().equals(14L)).findFirst().orElseThrow().getIsCurrent());
+    }
+
+    @Test
     void summarize_shouldThrowWhenYearMissing() {
         OrgSchoolYearServiceImpl service = newService();
         when(schoolYearMapper.selectById(99L)).thenReturn(null);

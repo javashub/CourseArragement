@@ -124,6 +124,7 @@ public class OrgTermServiceImpl extends ServiceImpl<OrgTermMapper, OrgTerm> impl
         saveOrUpdate(entity);
         if (entity.getIsCurrent() == 1) {
             clearOtherCurrent(entity.getId());
+            syncSchoolYearCurrent(entity);
         }
         log.info("保存学期成功，semesterText={}, id={}, isCurrent={}",
                 entity.getSemesterText(), entity.getId(), entity.getIsCurrent());
@@ -156,6 +157,7 @@ public class OrgTermServiceImpl extends ServiceImpl<OrgTermMapper, OrgTerm> impl
         clearOtherCurrent(id);
         term.setIsCurrent(1);
         updateById(term);
+        syncSchoolYearCurrent(term);
         log.info("切换当前学期成功，semesterText={}, id={}", term.getSemesterText(), id);
         return term;
     }
@@ -194,6 +196,30 @@ public class OrgTermServiceImpl extends ServiceImpl<OrgTermMapper, OrgTerm> impl
             }
         }
         return result;
+    }
+
+    /**
+     * 当前学期变化时同步学年的当前标记：清其他学年，置本学年为当前。
+     * 说明：学年当前以学期为准，避免学年表残留旧值导致列表标识错位。
+     *
+     * @param term 当前学期
+     */
+    private void syncSchoolYearCurrent(OrgTerm term) {
+        if (term == null || term.getSchoolYearId() == null || term.getSchoolYearId() <= 0) {
+            return;
+        }
+        List<OrgSchoolYear> others = schoolYearMapper.selectList(new LambdaQueryWrapper<OrgSchoolYear>()
+                .eq(OrgSchoolYear::getIsCurrent, 1)
+                .ne(OrgSchoolYear::getId, term.getSchoolYearId()));
+        for (OrgSchoolYear other : others) {
+            other.setIsCurrent(0);
+            schoolYearMapper.updateById(other);
+        }
+        OrgSchoolYear year = schoolYearMapper.selectById(term.getSchoolYearId());
+        if (year != null && (year.getIsCurrent() == null || year.getIsCurrent() != 1)) {
+            year.setIsCurrent(1);
+            schoolYearMapper.updateById(year);
+        }
     }
 
     /**

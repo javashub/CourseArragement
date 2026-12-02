@@ -69,10 +69,15 @@ public class OrgSchoolYearServiceImpl extends ServiceImpl<OrgSchoolYearMapper, O
         Map<Long, Long> termCountByYear = new HashMap<>();
         Map<Long, Long> taskCountByTerm = countTasksByTerm();
         Map<Long, Long> taskCountByYear = new HashMap<>();
+        // 学年是否「当前」以学期为准：存在当前学期即为当前，避免与学年表的旧值不一致
+        java.util.Set<Long> currentYearIds = new java.util.HashSet<>();
         for (OrgTerm term : terms) {
             termCountByYear.merge(term.getSchoolYearId(), 1L, Long::sum);
             taskCountByYear.merge(term.getSchoolYearId(),
                     taskCountByTerm.getOrDefault(term.getId(), 0L), Long::sum);
+            if (term.getIsCurrent() != null && term.getIsCurrent() == 1) {
+                currentYearIds.add(term.getSchoolYearId());
+            }
         }
 
         List<SchoolYearVO> result = new ArrayList<>(years.size());
@@ -83,7 +88,7 @@ public class OrgSchoolYearServiceImpl extends ServiceImpl<OrgSchoolYearMapper, O
                     .yearName(year.getYearName())
                     .startDate(year.getStartDate() == null ? null : year.getStartDate().toLocalDate())
                     .endDate(year.getEndDate() == null ? null : year.getEndDate().toLocalDate())
-                    .isCurrent(year.getIsCurrent())
+                    .isCurrent(currentYearIds.contains(year.getId()) ? 1 : 0)
                     .status(year.getStatus())
                     .remark(year.getRemark())
                     .termCount(termCountByYear.getOrDefault(year.getId(), 0L))

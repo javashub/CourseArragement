@@ -151,6 +151,37 @@ class OrgTermServiceImplTest {
     }
 
     /**
+     * 切换当前学期时必须同步学年标记：清旧学年、置新学年为当前。
+     */
+    @Test
+    void setCurrent_shouldMarkSchoolYearCurrent() {
+        OrgTermServiceImpl service = newService();
+        OrgTerm target = new OrgTerm();
+        target.setId(43L);
+        target.setSchoolYearId(14L);
+        target.setStatus(1);
+        target.setIsCurrent(0);
+        when(termMapper.selectById(43L)).thenReturn(target);
+        when(termMapper.selectList(any())).thenReturn(List.of());
+        OrgSchoolYear oldYear = new OrgSchoolYear();
+        oldYear.setId(5L);
+        oldYear.setIsCurrent(1);
+        when(schoolYearMapper.selectList(any())).thenReturn(List.of(oldYear));
+        OrgSchoolYear newYear = new OrgSchoolYear();
+        newYear.setId(14L);
+        newYear.setIsCurrent(0);
+        when(schoolYearMapper.selectById(14L)).thenReturn(newYear);
+
+        service.setCurrent(43L);
+
+        ArgumentCaptor<OrgSchoolYear> captor = ArgumentCaptor.forClass(OrgSchoolYear.class);
+        verify(schoolYearMapper, times(2)).updateById(captor.capture());
+        assertEquals(0, captor.getAllValues().get(0).getIsCurrent());
+        assertEquals(1, captor.getAllValues().get(1).getIsCurrent());
+        assertEquals(14L, captor.getAllValues().get(1).getId());
+    }
+
+    /**
      * 学期下仍有任务时不允许删除。
      */
     @Test

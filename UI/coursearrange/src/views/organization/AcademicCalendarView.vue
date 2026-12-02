@@ -103,8 +103,13 @@
               <tr v-for="term in termsOfYear" :key="term.id">
                 <td>
                   <div class="term-name">
+                    <i
+                      v-if="term.isCurrent === 1"
+                      class="term-current-dot"
+                      title="当前学期"
+                      aria-label="当前学期"
+                    />
                     <b>{{ term.termName }}</b>
-                    <span v-if="term.isCurrent === 1" class="tag tag--teal">当前</span>
                   </div>
                   <div class="term-code">{{ term.termCode }} · semester {{ term.semesterText }}</div>
                 </td>
@@ -153,21 +158,6 @@
               </tr>
             </tbody>
           </table>
-        </div>
-
-        <!-- 当前学期条 -->
-        <div class="current">
-          <span class="current__label"><span class="current__dot"></span>{{ currentTermLabel }}</span>
-          <template v-if="currentTerm">
-            <span class="current__name">{{ currentTerm.termName }}</span>
-            <span class="current__meta">{{ currentTermMeta }}</span>
-            <span class="current__effects">
-              <span class="effect">任务表单默认学期</span>
-              <span class="effect">配置作用域默认值</span>
-              <span class="effect">课表默认视图</span>
-            </span>
-          </template>
-          <span v-else class="current__meta">尚未设置当前学期，任务与配置会缺少默认值</span>
         </div>
 
         <!-- 周历 -->
@@ -307,9 +297,6 @@ const selectedYear = computed(() => years.value.find((item) => item.id === selec
 /** 选中学年下的学期。 */
 const termsOfYear = computed(() => terms.value.filter((item) => item.schoolYearId === selectedYearId.value));
 
-/** 全库当前学期（不限于选中学年）。 */
-const currentTerm = computed(() => terms.value.find((item) => item.isCurrent === 1) || null);
-
 /** 周历展示对象：优先选中学年内的当前学期，其次第一个学期。 */
 const weekFocusTerm = computed(() => {
   const inYear = termsOfYear.value;
@@ -327,35 +314,6 @@ const weekStrip = computed(() => {
   const progress = calculateTermProgress(weekFocusTerm.value, now.value);
   // 只有学期进行中才会出现 current 周，未开学/已结束都不高亮
   return buildWeekStrip(weekFocusTerm.value.weekCount, progress.currentWeek, progress.state);
-});
-
-/** 当前学期条标题：选中学年不含全局当前学期时明确标注，避免误读。 */
-const currentTermLabel = computed(() => {
-  const term = currentTerm.value;
-  if (!term) {
-    return '当前学期';
-  }
-  const inSelectedYear = termsOfYear.value.some((item) => item.id === term.id);
-  return inSelectedYear ? '当前学期' : '全局当前学期';
-});
-
-/** 当前学期条文案：进行中显示周次，未开始/已结束显示状态。 */
-const currentTermMeta = computed(() => {
-  const term = currentTerm.value;
-  if (!term) {
-    return '';
-  }
-  const progress = calculateTermProgress(term, now.value);
-  if (progress.state === 'ongoing') {
-    return `第 ${progress.currentWeek} / ${progress.totalWeeks} 周 · ${term.startDate} 起`;
-  }
-  if (progress.state === 'finished') {
-    return `已结束 · 共 ${progress.totalWeeks} 周 · ${term.startDate} 起`;
-  }
-  if (progress.state === 'upcoming') {
-    return `未开始 · ${term.startDate} 起`;
-  }
-  return `${term.startDate} 起`;
 });
 
 /** 学年汇总的展示口径。 */
@@ -998,47 +956,14 @@ onMounted(loadAll);
   flex-wrap: wrap;
 }
 
-.current__label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--brand);
-  font-size: 11.5px;
-  font-weight: 700;
-}
-
-.current__dot {
-  width: 7px;
-  height: 7px;
+/* 学期行的当前标识：绿点与学年卡保持一致 */
+.term-current-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--teal);
-  box-shadow: 0 0 0 3px rgb(14 165 164 / 16%);
-}
-
-.current__name {
-  color: var(--ink);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.current__meta {
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.current__effects {
-  display: flex;
-  gap: 8px;
-  margin-left: auto;
-}
-
-.effect {
-  padding: 3px 9px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--muted-2);
-  font-size: 10.5px;
+  background: #10b981;
+  box-shadow: 0 0 0 2px rgb(16 185 129 / 18%);
 }
 
 .weeks {
