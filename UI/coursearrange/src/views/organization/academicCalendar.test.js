@@ -36,11 +36,14 @@ test('calculateTermProgress：未开始、进行中、已结束三种状态', ()
   const ongoing = calculateTermProgress(term, '2025-11-17');
   assert.equal(ongoing.state, 'ongoing');
   assert.equal(ongoing.currentWeek, 12);
+  assert.equal(ongoing.completedWeeks, 11);
   assert.ok(ongoing.percent > 50 && ongoing.percent < 70);
 
   const finished = calculateTermProgress(term, '2026-03-01');
   assert.equal(finished.state, 'finished');
-  assert.equal(finished.currentWeek, 20);
+  // 已结束不应再有「当前周」，但已过周数等于总周数
+  assert.equal(finished.currentWeek, null);
+  assert.equal(finished.completedWeeks, 20);
   assert.equal(finished.percent, 100);
 });
 
@@ -65,10 +68,19 @@ test('validateTermDates：结束早于开始与周数非法都会报错', () => 
 });
 
 test('buildWeekStrip：标记已过、当前与未来周次', () => {
-  const strip = buildWeekStrip(4, 2);
+  const strip = buildWeekStrip(4, 2, 'ongoing');
   assert.deepEqual(strip.map((item) => item.state), ['past', 'current', 'future', 'future']);
   assert.equal(strip[1].week, 2);
   assert.deepEqual(buildWeekStrip(0, 0), []);
+});
+
+test('buildWeekStrip：未开学与已结束都不高亮当前周', () => {
+  const upcoming = buildWeekStrip(4, null, 'upcoming');
+  assert.deepEqual(upcoming.map((item) => item.state), ['future', 'future', 'future', 'future']);
+
+  const finished = buildWeekStrip(4, null, 'finished');
+  assert.deepEqual(finished.map((item) => item.state), ['past', 'past', 'past', 'past']);
+  assert.equal(finished.some((item) => item.state === 'current'), false);
 });
 
 test('formatRate：空值显示 --，0 显示 0%', () => {

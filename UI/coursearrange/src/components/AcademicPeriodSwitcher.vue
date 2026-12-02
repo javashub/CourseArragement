@@ -36,9 +36,12 @@
 import { computed, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
 import { useAcademicPeriodStore } from '@/stores/academicPeriod';
+import { useNow } from '@/composables/useNow';
 import { calculateTermProgress } from '@/views/organization/academicCalendar';
 
 const periodStore = useAcademicPeriodStore();
+// 与学年学期页共用同一时间基准，顶栏周次也能跨周自动推进
+const { now } = useNow();
 
 const yearId = computed(() => periodStore.yearId);
 const termId = computed(() => periodStore.termId);
@@ -51,7 +54,7 @@ const weekLabel = computed(() => {
   if (!term) {
     return '';
   }
-  const progress = calculateTermProgress(term);
+  const progress = calculateTermProgress(term, now.value);
   return progress.state === 'ongoing' ? `第 ${progress.currentWeek}/${progress.totalWeeks} 周` : '';
 });
 

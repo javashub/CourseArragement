@@ -58,7 +58,9 @@
           >
             <div class="year__top">
               <span class="year__name">{{ year.yearName }}</span>
-              <span v-if="year.isCurrent === 1" class="tag tag--brand">当前</span>
+              <span v-if="year.isCurrent === 1" class="year__current">
+                <i class="year__current-dot" />当前
+              </span>
             </div>
             <div class="year__range">{{ formatRange(year) }}</div>
             <div class="year__figs">
@@ -72,6 +74,8 @@
           </article>
           <el-empty v-if="!years.length" :image-size="52" description="还没有学年，先新建一个" />
         </div>
+        <!-- 固定入口：不随学年列表滚动 -->
+        <el-button class="years__add" @click="openYearDialog()">+ 新建学年</el-button>
       </section>
 
       <!-- 右：学期表 -->
@@ -153,12 +157,10 @@
 
         <!-- 当前学期条 -->
         <div class="current">
-          <span class="current__label"><span class="current__dot"></span>当前学期</span>
+          <span class="current__label"><span class="current__dot"></span>{{ currentTermLabel }}</span>
           <template v-if="currentTerm">
             <span class="current__name">{{ currentTerm.termName }}</span>
-            <span class="current__meta">
-              第 {{ progressOf(currentTerm).currentWeek || '—' }} / {{ currentTerm.weekCount }} 周 · {{ currentTerm.startDate }} 起
-            </span>
+            <span class="current__meta">{{ currentTermMeta }}</span>
             <span class="current__effects">
               <span class="effect">任务表单默认学期</span>
               <span class="effect">配置作用域默认值</span>
@@ -259,6 +261,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import PageHeader from '@/components/PageHeader.vue';
+import { useNow } from '@/composables/useNow';
 import {
   deleteSchoolYear,
   deleteTerm,
@@ -279,6 +282,9 @@ import {
   termStateLabel,
   validateTermDates
 } from './academicCalendar.js';
+
+// 时间基准：每分钟推进一次，周历与「第 N 周」无需刷新即可跨周更新
+const { now } = useNow();
 
 const loading = ref(false);
 const saving = ref(false);
@@ -318,8 +324,38 @@ const weekStrip = computed(() => {
   if (!weekFocusTerm.value) {
     return [];
   }
-  const progress = calculateTermProgress(weekFocusTerm.value);
-  return buildWeekStrip(weekFocusTerm.value.weekCount, progress.currentWeek);
+  const progress = calculateTermProgress(weekFocusTerm.value, now.value);
+  // 只有学期进行中才会出现 current 周，未开学/已结束都不高亮
+  return buildWeekStrip(weekFocusTerm.value.weekCount, progress.currentWeek, progress.state);
+});
+
+/** 当前学期条标题：选中学年不含全局当前学期时明确标注，避免误读。 */
+const currentTermLabel = computed(() => {
+  const term = currentTerm.value;
+  if (!term) {
+    return '当前学期';
+  }
+  const inSelectedYear = termsOfYear.value.some((item) => item.id === term.id);
+  return inSelectedYear ? '当前学期' : '全局当前学期';
+});
+
+/** 当前学期条文案：进行中显示周次，未开始/已结束显示状态。 */
+const currentTermMeta = computed(() => {
+  const term = currentTerm.value;
+  if (!term) {
+    return '';
+  }
+  const progress = calculateTermProgress(term, now.value);
+  if (progress.state === 'ongoing') {
+    return `第 ${progress.currentWeek} / ${progress.totalWeeks} 周 · ${term.startDate} 起`;
+  }
+  if (progress.state === 'finished') {
+    return `已结束 · 共 ${progress.totalWeeks} 周 · ${term.startDate} 起`;
+  }
+  if (progress.state === 'upcoming') {
+    return `未开始 · ${term.startDate} 起`;
+  }
+  return `${term.startDate} 起`;
 });
 
 /** 学年汇总的展示口径。 */
@@ -423,16 +459,16 @@ function formatRange(year) {
 }
 
 function progressOf(term) {
-  return calculateTermProgress(term);
+  return calculateTermProgress(term, now.value);
 }
 
 function progressText(term) {
-  const progress = calculateTermProgress(term);
+  const progress = calculateTermProgress(term, now.value);
   if (progress.state === 'ongoing') {
     return `第 ${progress.currentWeek} / ${progress.totalWeeks} 周`;
   }
   if (progress.state === 'finished') {
-    return '已结束';
+    return `已结束 · 共 ${progress.totalWeeks} 周`;
   }
   if (progress.state === 'upcoming') {
     return '未开始';
@@ -687,13 +723,39 @@ onMounted(loadAll);
   font-size: 11px;
 }
 
-.years__body {
+.years {
   display: flex;
   flex-direction: column;
+  /* 跟随视口高度：扣除顶栏、页头、汇总带与间距，窗口变矮时列表收缩而不是把整页顶出滚动条 */
+  max-height: calc(100vh - 305px);
+}
+
+.years__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   gap: 6px;
+  min-height: 0;
   padding: 10px;
-  max-height: 520px;
-  overflow: auto;
+  overflow-y: auto;
+}
+
+.years__body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.years__body::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: #d6e2f0;
+}
+
+.years__body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.years__add {
+  flex: 0 0 auto;
+  margin: 2px 10px 12px;
 }
 
 .year {
@@ -736,6 +798,29 @@ onMounted(loadAll);
   color: var(--ink);
   font-size: 12.5px;
   font-weight: 600;
+}
+
+/* 当前学年用绿色状态胶囊，与页头蓝色标签区分 */
+.year__current {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #0f9d76;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.year__current-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 2px rgb(16 185 129 / 18%);
 }
 
 .year__range {

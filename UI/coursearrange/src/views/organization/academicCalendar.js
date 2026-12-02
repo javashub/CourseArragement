@@ -72,7 +72,8 @@ export function suggestSemesterText(yearName, existingTerms = []) {
  * 计算学期进度：是否未开始 / 进行中 / 已结束，当前第几周。
  * @param {{startDate: string, endDate: string, weekCount: number}} term 学期
  * @param {Date|string} today 参照日期，默认今天
- * @returns {{state: string, currentWeek: number|null, totalWeeks: number, percent: number}} 进度
+ * @returns {{state: string, currentWeek: number|null, completedWeeks: number, totalWeeks: number, percent: number}} 进度
+ *          currentWeek 仅在学期进行中非空；completedWeeks 表示已过周数（已结束等于总周数）
  */
 export function calculateTermProgress(term = {}, today = new Date()) {
   const start = parseDate(term.startDate);
@@ -80,19 +81,22 @@ export function calculateTermProgress(term = {}, today = new Date()) {
   const totalWeeks = Number(term.weekCount ?? 0) || 0;
   const now = parseDate(today) || new Date();
   if (!start || !end || totalWeeks <= 0) {
-    return { state: 'unknown', currentWeek: null, totalWeeks, percent: 0 };
+    return { state: 'unknown', currentWeek: null, completedWeeks: 0, totalWeeks, percent: 0 };
   }
   if (now < start) {
-    return { state: 'upcoming', currentWeek: null, totalWeeks, percent: 0 };
+    // 未开学没有「当前周」，避免把第 1 周误标成当前周
+    return { state: 'upcoming', currentWeek: null, completedWeeks: 0, totalWeeks, percent: 0 };
   }
   if (now > end) {
-    return { state: 'finished', currentWeek: totalWeeks, totalWeeks, percent: 100 };
+    // 已结束同样没有「当前周」，completedWeeks 仅用于展示「共 N 周」
+    return { state: 'finished', currentWeek: null, completedWeeks: totalWeeks, totalWeeks, percent: 100 };
   }
   const days = Math.floor((now - start) / (24 * 60 * 60 * 1000));
   const currentWeek = Math.min(Math.floor(days / 7) + 1, totalWeeks);
   return {
     state: 'ongoing',
     currentWeek,
+    completedWeeks: Math.max(0, currentWeek - 1),
     totalWeeks,
     percent: Math.round((currentWeek / totalWeeks) * 100)
   };
@@ -130,24 +134,29 @@ export function validateTermDates(term = {}) {
 }
 
 /**
- * 生成周历条：标记已过、当前与未来周次。
+ * 生成周历条：只有学期进行中才标记当前周与已过周次。
  * @param {number} weekCount 总周数
- * @param {number|null} currentWeek 当前周
+ * @param {number|null} currentWeek 当前周，未开学或已结束为 null
+ * @param {string} termState 学期状态：ongoing / finished / upcoming / unknown
  * @returns {Array<{week: number, state: string}>} 周次列表
  */
-export function buildWeekStrip(weekCount, currentWeek) {
+export function buildWeekStrip(weekCount, currentWeek, termState = 'ongoing') {
   const total = Number(weekCount) || 0;
   if (total <= 0) {
     return [];
   }
   const current = Number(currentWeek) || 0;
+  const highlightCurrent = termState === 'ongoing' && current > 0;
+  const allPast = termState === 'finished';
   return Array.from({ length: total }, (_, index) => {
     const week = index + 1;
-    let state = 'future';
-    if (current > 0 && week < current) {
-      state = 'past';
-    } else if (current > 0 && week === current) {
-      state = 'current';
+    let state = allPast ? 'past' : 'future';
+    if (highlightCurrent) {
+      if (week < current) {
+        state = 'past';
+      } else if (week === current) {
+        state = 'current';
+      }
     }
     return { week, state };
   });
