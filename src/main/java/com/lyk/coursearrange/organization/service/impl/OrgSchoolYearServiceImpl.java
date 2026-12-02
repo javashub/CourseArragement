@@ -283,7 +283,8 @@ public class OrgSchoolYearServiceImpl extends ServiceImpl<OrgSchoolYearMapper, O
         OrgSchoolYear entity = request.getId() == null ? new OrgSchoolYear() : getYearOrThrow(request.getId());
         BeanUtils.copyProperties(request, entity, "startDate", "endDate");
         entity.setStartDate(request.getStartDate().atStartOfDay());
-        entity.setEndDate(request.getEndDate().atTime(LocalTime.MAX));
+        // 结束日期取当天最后一秒：LocalTime.MAX 的纳秒会被 MySQL DATETIME(0) 进位到次日零点
+        entity.setEndDate(request.getEndDate().atTime(LocalTime.of(23, 59, 59)));
         entity.setIsCurrent(request.getIsCurrent() == null ? 0 : request.getIsCurrent());
         entity.setStatus(request.getStatus() == null ? 1 : request.getStatus());
         saveOrUpdate(entity);

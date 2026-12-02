@@ -15,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -99,6 +100,30 @@ class OrgTermServiceImplTest {
 
         assertTrue(exception.getMessage().contains("当前学期不能停用"));
         verify(termMapper, never()).updateById(any(OrgTerm.class));
+    }
+
+    /**
+     * 结束日期必须落在当天 23:59:59，避免 MySQL DATETIME(0) 把纳秒进位到次日零点。
+     */
+    @Test
+    void saveTerm_shouldStoreEndOfDayInsteadOfNextMidnight() {
+        OrgTermServiceImpl service = newService();
+        OrgTermSaveRequest request = buildRequest();
+        when(termMapper.selectCount(any())).thenReturn(0L);
+        OrgSchoolYear year = new OrgSchoolYear();
+        year.setId(5L);
+        when(schoolYearMapper.selectById(5L)).thenReturn(year);
+        // MyBatis-Plus 3.5.7 的 saveOrUpdate 走 insertOrUpdate
+        when(termMapper.insertOrUpdate(any(OrgTerm.class))).thenReturn(true);
+
+        service.saveTerm(request);
+
+        ArgumentCaptor<OrgTerm> captor = ArgumentCaptor.forClass(OrgTerm.class);
+        verify(termMapper).insertOrUpdate(captor.capture());
+        OrgTerm saved = captor.getValue();
+        assertEquals(LocalDate.of(2026, 1, 17), saved.getEndDate().toLocalDate());
+        assertEquals(LocalTime.of(23, 59, 59), saved.getEndDate().toLocalTime());
+        assertEquals(LocalTime.MIDNIGHT, saved.getStartDate().toLocalTime());
     }
 
     /**
