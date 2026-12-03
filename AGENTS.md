@@ -67,6 +67,7 @@
 - 新增接口使用资源化路径（如 `/api/schedule/tasks/executions`），不新增 `/courseplan/*` 兼容壳层。
 - 前端接口必须经 `src/api/request.js` 与 `src/api/modules/*.js`，页面内禁止裸 `axios`。
 - 排课约束（时间片模板、教师/班级禁排、连堂上限、优先级）来自系统配置与标准任务字段，禁止硬编码。
+- 前端交互文案统一简体中文：确认/取消等按钮禁止出现 `OK` / `Cancel` 等英文默认值；Element Plus 必须在 `src/main.js` 注册时传入 `zh-cn` locale（`app.use(ElementPlus, { locale: zhCn })`），新增弹窗不得依赖英文默认文案。
 
 ## 三级边界
 
