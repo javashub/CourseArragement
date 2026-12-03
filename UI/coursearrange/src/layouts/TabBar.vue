@@ -31,8 +31,7 @@
           <el-dropdown-menu>
             <el-dropdown-item command="refresh" :icon="Refresh">刷新</el-dropdown-item>
             <el-dropdown-item command="open-new" :icon="TopRight">新窗口打开</el-dropdown-item>
-            <el-dropdown-item command="close" :icon="Close" divided>关闭</el-dropdown-item>
-            <el-dropdown-item command="close-others" :icon="CircleClose" :disabled="!canCloseOthers(tabs)">
+            <el-dropdown-item command="close-others" :icon="CircleClose" divided :disabled="!canCloseOthers(tabs)">
               关闭其它
             </el-dropdown-item>
             <el-dropdown-item command="close-right" :icon="Right" :disabled="!canCloseRight(tabs, tab.path)">
@@ -69,7 +68,6 @@ const emit = defineEmits(['select', 'refresh', 'close', 'close-others', 'close-r
 /** 右键菜单命令到事件的映射。 */
 const COMMAND_EVENTS = {
   refresh: 'refresh',
-  close: 'close',
   'close-others': 'close-others',
   'close-right': 'close-right',
   'close-all': 'close-all',
