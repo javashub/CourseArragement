@@ -63,6 +63,51 @@ export function removeTab(tabs, path) {
 }
 
 /**
+ * 只保留指定标签，其余全部移除。
+ * @param {Array} tabs 现有标签
+ * @param {string} path 要保留的标签路径
+ * @returns {Array} 新的标签列表；目标不存在时原样返回
+ */
+export function keepOnlyTab(tabs, path) {
+  const list = tabs || [];
+  const target = list.find((tab) => tab.path === path);
+  return target ? [target] : list;
+}
+
+/**
+ * 保留指定标签及其左侧标签，移除其右侧全部标签。
+ * @param {Array} tabs 现有标签
+ * @param {string} path 目标标签路径
+ * @returns {Array} 新的标签列表；目标不存在时原样返回
+ */
+export function removeTabsRightOf(tabs, path) {
+  const list = tabs || [];
+  const index = list.findIndex((tab) => tab.path === path);
+  return index === -1 ? list : list.slice(0, index + 1);
+}
+
+/**
+ * 是否可执行「关闭其它」：至少两个标签才有意义。
+ * @param {Array} tabs 现有标签
+ * @returns {boolean} 是否可用
+ */
+export function canCloseOthers(tabs) {
+  return (tabs || []).length > 1;
+}
+
+/**
+ * 是否可执行「关闭右侧」：目标必须存在且不在最后一位。
+ * @param {Array} tabs 现有标签
+ * @param {string} path 目标标签路径
+ * @returns {boolean} 是否可用
+ */
+export function canCloseRight(tabs, path) {
+  const list = tabs || [];
+  const index = list.findIndex((tab) => tab.path === path);
+  return index !== -1 && index < list.length - 1;
+}
+
+/**
  * 关闭当前标签后选择相邻标签：优先左侧，其次右侧。
  * @param {Array} tabs 现有标签
  * @param {string} path 要关闭的标签路径

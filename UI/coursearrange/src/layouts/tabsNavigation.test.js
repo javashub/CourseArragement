@@ -3,8 +3,12 @@ import assert from 'node:assert/strict';
 
 import {
   buildTabViewKey,
+  canCloseOthers,
+  canCloseRight,
+  keepOnlyTab,
   refreshTab,
   removeTab,
+  removeTabsRightOf,
   resolveAdjacentTab,
   upsertTab
 } from './tabsNavigation.js';
@@ -104,4 +108,29 @@ test('resolveAdjacentTab 只有一个标签或路径不存在时返回 null', ()
   const tabs = [{ path: '/dashboard', fullPath: '/dashboard', title: '工作台', version: 0 }];
   assert.equal(resolveAdjacentTab(tabs, '/dashboard'), null);
   assert.equal(resolveAdjacentTab(tabs, '/missing'), null);
+});
+
+const tabA = { path: '/a', fullPath: '/a', title: 'A', version: 0 };
+const tabB = { path: '/b', fullPath: '/b', title: 'B', version: 0 };
+const tabC = { path: '/c', fullPath: '/c', title: 'C', version: 0 };
+
+test('keepOnlyTab 只保留目标标签', () => {
+  assert.deepEqual(keepOnlyTab([tabA, tabB, tabC], '/b').map((tab) => tab.path), ['/b']);
+  // 目标不存在时原样返回，避免误清空
+  assert.deepEqual(keepOnlyTab([tabA, tabB], '/x').map((tab) => tab.path), ['/a', '/b']);
+});
+
+test('removeTabsRightOf 保留目标及其左侧', () => {
+  assert.deepEqual(removeTabsRightOf([tabA, tabB, tabC], '/b').map((tab) => tab.path), ['/a', '/b']);
+  assert.deepEqual(removeTabsRightOf([tabA, tabB, tabC], '/c').map((tab) => tab.path), ['/a', '/b', '/c']);
+  assert.deepEqual(removeTabsRightOf([tabA], '/x').map((tab) => tab.path), ['/a']);
+});
+
+test('canCloseOthers / canCloseRight 的禁用判断', () => {
+  assert.equal(canCloseOthers([]), false);
+  assert.equal(canCloseOthers([tabA]), false);
+  assert.equal(canCloseOthers([tabA, tabB]), true);
+  assert.equal(canCloseRight([tabA], '/a'), false);
+  assert.equal(canCloseRight([tabA, tabB], '/a'), true);
+  assert.equal(canCloseRight([tabA, tabB], '/b'), false);
 });

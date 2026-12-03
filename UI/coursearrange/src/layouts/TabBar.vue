@@ -30,17 +30,28 @@
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item command="refresh" :icon="Refresh">刷新</el-dropdown-item>
-            <el-dropdown-item command="close" :icon="Close">关闭</el-dropdown-item>
+            <el-dropdown-item command="open-new" :icon="TopRight">新窗口打开</el-dropdown-item>
+            <el-dropdown-item command="close" :icon="Close" divided>关闭</el-dropdown-item>
+            <el-dropdown-item command="close-others" :icon="CircleClose" :disabled="!canCloseOthers(tabs)">
+              关闭其它
+            </el-dropdown-item>
+            <el-dropdown-item command="close-right" :icon="Right" :disabled="!canCloseRight(tabs, tab.path)">
+              关闭右侧
+            </el-dropdown-item>
+            <el-dropdown-item command="close-all" :icon="FolderDelete" :disabled="!canCloseOthers(tabs)">
+              关闭所有
+            </el-dropdown-item>
           </el-dropdown-menu>
         </template>
       </el-dropdown>
     </div>
-    <span class="tab-bar__hint">右键标签可刷新</span>
+    <span class="tab-bar__hint">右键标签可刷新、关闭或在新窗口打开</span>
   </nav>
 </template>
 
 <script setup>
-import { Close, Refresh } from '@element-plus/icons-vue';
+import { CircleClose, Close, FolderDelete, Refresh, Right, TopRight } from '@element-plus/icons-vue';
+import { canCloseOthers, canCloseRight } from './tabsNavigation.js';
 
 defineProps({
   tabs: {
@@ -53,18 +64,27 @@ defineProps({
   }
 });
 
-const emit = defineEmits(['select', 'refresh', 'close']);
+const emit = defineEmits(['select', 'refresh', 'close', 'close-others', 'close-right', 'close-all', 'open-new']);
+
+/** 右键菜单命令到事件的映射。 */
+const COMMAND_EVENTS = {
+  refresh: 'refresh',
+  close: 'close',
+  'close-others': 'close-others',
+  'close-right': 'close-right',
+  'close-all': 'close-all',
+  'open-new': 'open-new'
+};
 
 /**
  * 处理标签右键菜单命令。
- * @param {'refresh'|'close'} command 菜单命令
+ * @param {string} command 菜单命令
  * @param {{ path: string }} tab 目标标签
  */
 function handleCommand(command, tab) {
-  if (command === 'refresh') {
-    emit('refresh', tab);
-  } else if (command === 'close') {
-    emit('close', tab);
+  const eventName = COMMAND_EVENTS[command];
+  if (eventName) {
+    emit(eventName, tab);
   }
 }
 </script>

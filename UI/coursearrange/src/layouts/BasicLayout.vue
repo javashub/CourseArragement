@@ -105,6 +105,10 @@
       @select="handleTabSelect"
       @refresh="handleTabRefresh"
       @close="handleTabClose"
+      @close-others="handleTabCloseOthers"
+      @close-right="handleTabCloseRight"
+      @close-all="handleTabCloseAll"
+      @open-new="handleTabOpenNew"
     />
 
     <main class="layout-content">
@@ -152,7 +156,15 @@ import {
   resolveActiveMenuPath,
   resolveOpenMenuIndexes
 } from './layoutNavigation';
-import { buildTabViewKey, refreshTab, removeTab, resolveAdjacentTab, upsertTab } from './tabsNavigation.js';
+import {
+  buildTabViewKey,
+  keepOnlyTab,
+  refreshTab,
+  removeTab,
+  removeTabsRightOf,
+  resolveAdjacentTab,
+  upsertTab
+} from './tabsNavigation.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -257,6 +269,65 @@ function handleTabClose(tab) {
     router.push(fallbackPath).catch(() => {});
     return;
   }
+}
+
+/**
+ * 关闭其它：只保留被右键的标签，必要时切换过去。
+ * @param {{ path: string, fullPath?: string }} tab 目标标签
+ */
+function handleTabCloseOthers(tab) {
+  if (!tab?.path) {
+    return;
+  }
+  tabs.value = keepOnlyTab(tabs.value, tab.path);
+  closedTabPath = '';
+  if (route.path !== tab.path) {
+    router.push(tab.fullPath || tab.path).catch(() => {});
+  }
+}
+
+/**
+ * 关闭右侧：保留目标及其左侧，若当前标签被关闭则切回目标。
+ * @param {{ path: string, fullPath?: string }} tab 目标标签
+ */
+function handleTabCloseRight(tab) {
+  if (!tab?.path) {
+    return;
+  }
+  const kept = removeTabsRightOf(tabs.value, tab.path);
+  if (kept.length === tabs.value.length) {
+    return;
+  }
+  const activeKept = kept.some((item) => item.path === route.path);
+  tabs.value = kept;
+  closedTabPath = '';
+  if (!activeKept) {
+    router.push(tab.fullPath || tab.path).catch(() => {});
+  }
+}
+
+/**
+ * 关闭所有：清空标签后回落到该角色首个可访问页面，避免空白内容区。
+ */
+function handleTabCloseAll() {
+  tabs.value = [];
+  closedTabPath = '';
+  const fallbackPath = authStore.firstAccessiblePath || '/dashboard';
+  const fallbackRoute = router.resolve(fallbackPath);
+  tabs.value = upsertTab(tabs.value, fallbackRoute);
+  router.push(fallbackPath).catch(() => {});
+}
+
+/**
+ * 新窗口打开：在浏览器新标签页打开同一路由（hash 模式）。
+ * @param {{ path: string, fullPath?: string }} tab 目标标签
+ */
+function handleTabOpenNew(tab) {
+  if (!tab?.path) {
+    return;
+  }
+  const url = `${window.location.origin}${window.location.pathname}#${tab.fullPath || tab.path}`;
+  window.open(url, '_blank', 'noopener');
 }
 
 function hasRegisteredRoute(routePath) {
