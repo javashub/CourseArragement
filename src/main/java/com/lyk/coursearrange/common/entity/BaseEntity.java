@@ -9,11 +9,10 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 通用基础实体。
- * 步骤说明：
- * 1. 统一收敛新模型中的审计字段。
- * 2. 让 RBAC、组织架构、配置等新模块保持一致的字段风格。
- * 3. 兼容 MyBatis-Plus 自动填充与逻辑删除。
+ * 业务实体公共基类。
+ * 说明：统一收敛审计字段（创建人、更新人、创建时间、更新时间）、逻辑删除字段 deleted 与备注，
+ * 由 MyBatis-Plus 负责自动填充与逻辑删除过滤；业务实体继承后只声明自有列即可。
+ * deleted 约定：0 正常，1 已删除；删除只能走 removeById / remove，不能用 updateById 直接置 1。
  */
 @Data
 public abstract class BaseEntity implements Serializable {
