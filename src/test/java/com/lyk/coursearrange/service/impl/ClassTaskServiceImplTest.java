@@ -82,6 +82,8 @@ class ClassTaskServiceImplTest {
     private SchedulingEngine schedulingEngine;
     @Mock
     private com.lyk.coursearrange.schedule.service.ScheduleResultWriteService scheduleResultWriteService;
+    @Mock
+    private com.lyk.coursearrange.resource.service.TeacherCourseService teacherCourseService;
 
     /**
      * 构造学期对象，供直接调用内部方法使用。
@@ -117,6 +119,51 @@ class ClassTaskServiceImplTest {
                 org.mockito.ArgumentMatchers.any())).thenReturn(term);
         org.mockito.Mockito.lenient().when(resolver.current()).thenReturn(term);
         return resolver;
+    }
+
+    @Test
+    void enrichTeacherCourseEligibility_shouldOnlyCheckMaintainedCourses() {
+        ClassTaskServiceImpl service = new ClassTaskServiceImpl();
+        ReflectionTestUtils.setField(service, "resCourseService", resCourseService);
+        ReflectionTestUtils.setField(service, "resTeacherService", resTeacherService);
+        ReflectionTestUtils.setField(service, "teacherCourseService", teacherCourseService);
+
+        ResCourse maintained = new ResCourse();
+        maintained.setId(100L);
+        maintained.setCourseCode("K1");
+        ResCourse unmapped = new ResCourse();
+        unmapped.setId(101L);
+        unmapped.setCourseCode("K2");
+        org.mockito.Mockito.lenient().when(resCourseService.list(org.mockito.ArgumentMatchers
+                .<Wrapper<ResCourse>>any())).thenReturn(List.of(maintained, unmapped));
+        com.lyk.coursearrange.resource.entity.ResTeacherCourse relation =
+                new com.lyk.coursearrange.resource.entity.ResTeacherCourse();
+        relation.setCourseId(100L);
+        relation.setTeacherId(7L);
+        org.mockito.Mockito.lenient().when(teacherCourseService.list(org.mockito.ArgumentMatchers
+                .<Wrapper<com.lyk.coursearrange.resource.entity.ResTeacherCourse>>any()))
+                .thenReturn(List.of(relation));
+        ResTeacher teacher = new ResTeacher();
+        teacher.setId(7L);
+        teacher.setTeacherCode("T1");
+        org.mockito.Mockito.lenient().when(resTeacherService.listByIds(
+                org.mockito.ArgumentMatchers.anyCollection())).thenReturn(List.of(teacher));
+
+        SchedulingTaskInput eligible = new SchedulingTaskInput();
+        eligible.setCourseNo("K1");
+        eligible.setTeacherNo("T1");
+        SchedulingTaskInput ineligible = new SchedulingTaskInput();
+        ineligible.setCourseNo("K1");
+        ineligible.setTeacherNo("T9");
+        SchedulingTaskInput noMapping = new SchedulingTaskInput();
+        noMapping.setCourseNo("K2");
+        noMapping.setTeacherNo("T1");
+
+        service.enrichTeacherCourseEligibility(List.of(eligible, ineligible, noMapping));
+
+        assertEquals(Boolean.TRUE, eligible.getTeacherCourseEligible());
+        assertEquals(Boolean.FALSE, ineligible.getTeacherCourseEligible());
+        assertEquals(null, noMapping.getTeacherCourseEligible());
     }
 
     @Test

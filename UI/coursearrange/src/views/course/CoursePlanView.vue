@@ -182,7 +182,7 @@
             @clear="applyTaskFilters"
           >
             <el-option
-              v-for="item in teacherOptions"
+              v-for="item in eligibleFirstTeacherOptions"
               :key="item.id"
               :label="`${item.teacherNo} ${item.teacherName || ''}`"
               :value="item.teacherNo"
@@ -626,7 +626,12 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import PageHeader from '@/components/PageHeader.vue';
 import { fetchTermList } from '@/api/modules/system';
 import { useAcademicPeriodStore } from '@/stores/academicPeriod';
-import { fetchClassroomOptions, fetchCoursePage, fetchTeacherPage } from '@/api/modules/base';
+import {
+  fetchClassroomOptions,
+  fetchCoursePage,
+  fetchEligibleTeacherCodes,
+  fetchTeacherPage
+} from '@/api/modules/base';
 import { getErrorMessage } from '@/utils/http';
 import { fetchScheduleConfig } from '@/api/modules/system';
 import { formatDuration } from './coursePlanHelpers';
@@ -689,6 +694,8 @@ const taskState = reactive({
 });
 
 const taskForm = ref(createTaskForm());
+// 当前课程已维护的授课教师工号；为空表示该课程未维护授课关系
+const eligibleTeacherNos = ref([]);
 // 固定教室下拉的可选教室（仅启用中教室）
 const classroomOptions = ref([]);
 
@@ -1127,10 +1134,16 @@ async function handleExcelUpload(file) {
   return false;
 }
 
-function handleCourseChange(courseNo) {
+async function handleCourseChange(courseNo) {
   const currentCourse = courseOptions.value.find((item) => item.courseNo === courseNo);
   if (!currentCourse) {
     return;
+  }
+  try {
+    const response = await fetchEligibleTeacherCodes(courseNo);
+    eligibleTeacherNos.value = response.data || [];
+  } catch (error) {
+    eligibleTeacherNos.value = [];
   }
   taskForm.value.courseNo = currentCourse.courseNo || '';
   taskForm.value.courseName = currentCourse.courseName || '';
@@ -1153,7 +1166,23 @@ function handleTeacherChange(teacherNo) {
   }
   taskForm.value.teacherNo = currentTeacher.teacherNo || '';
   taskForm.value.teacherName = currentTeacher.teacherName || '';
+  if (eligibleTeacherNos.value.length && !eligibleTeacherNos.value.includes(teacherNo)) {
+    ElMessage.warning('该教师不在本课程的授课关系名单内，排课时将判定为不具备资格');
+  }
 }
+
+// 已维护授课关系的课程：把名单内教师排到前面，方便优先选择，不阻断选择其他人
+const eligibleFirstTeacherOptions = computed(() => {
+  if (!eligibleTeacherNos.value.length) {
+    return teacherOptions.value;
+  }
+  const eligibleSet = new Set(eligibleTeacherNos.value);
+  return [...teacherOptions.value].sort((left, right) => {
+    const leftHit = eligibleSet.has(left.teacherNo) ? 0 : 1;
+    const rightHit = eligibleSet.has(right.teacherNo) ? 0 : 1;
+    return leftHit - rightHit;
+  });
+});
 
 function clearTeacherSelection() {
   taskForm.value.teacherName = '';

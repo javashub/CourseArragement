@@ -271,6 +271,45 @@ export function fetchNextCourseNo() {
   return request.get('/resources/courses/next-code');
 }
 
+export function fetchBuildingPage(page = 1, limit = 10, params = {}) {
+  return request.get('/resources/buildings/page', {
+    params: { pageNum: page, pageSize: limit, ...params }
+  });
+}
+
+export function createBuilding(payload) {
+  return request.post('/resources/buildings', payload);
+}
+
+export function updateBuilding(id, payload) {
+  return request.put(`/resources/buildings/${id}`, payload);
+}
+
+export function deleteBuilding(id) {
+  return request.delete(`/resources/buildings/${id}`);
+}
+
+export function fetchTeacherCoursePage(page = 1, limit = 10, params = {}) {
+  return request.get('/resources/teacher-courses/page', {
+    params: { pageNum: page, pageSize: limit, ...params }
+  });
+}
+
+export function saveTeacherCourse(payload) {
+  return request.post('/resources/teacher-courses', payload);
+}
+
+export function deleteTeacherCourse(id) {
+  return request.delete(`/resources/teacher-courses/${id}`);
+}
+
+export function fetchEligibleTeacherCodes(courseNo) {
+  return request.get('/resources/teacher-courses/teachers', { params: { courseNo } }).then((response) => ({
+    ...response,
+    data: response.data || []
+  }));
+}
+
 export function fetchClassroomOptions() {
   return request.get('/resources/classrooms/options').then((response) => ({
     ...response,

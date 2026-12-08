@@ -12,7 +12,9 @@ import com.lyk.coursearrange.resource.entity.ResClassroom;
 import com.lyk.coursearrange.resource.service.ResCourseService;
 import com.lyk.coursearrange.resource.service.ResClassroomService;
 import com.lyk.coursearrange.resource.entity.ResTeacher;
+import com.lyk.coursearrange.resource.entity.ResTeacherCourse;
 import com.lyk.coursearrange.resource.service.ResTeacherService;
+import com.lyk.coursearrange.resource.service.TeacherCourseService;
 import com.lyk.coursearrange.resource.util.ClassForbiddenTimeSlotUtils;
 import com.lyk.coursearrange.resource.util.TeacherForbiddenTimeSlotUtils;
 import com.lyk.coursearrange.schedule.engine.AdministrativeClassSchedulingPreCheck;
@@ -85,6 +87,8 @@ public class ClassTaskServiceImpl implements ClassTaskService {
     @Resource
     private ResTeacherService resTeacherService;
     @Resource
+    private TeacherCourseService teacherCourseService;
+    @Resource
     private AdminClassService adminClassService;
     @Resource
     private SysUserService sysUserService;
@@ -132,17 +136,19 @@ public class ClassTaskServiceImpl implements ClassTaskService {
                     .build());
 
             long duration = System.currentTimeMillis() - start;
+            long unmappedCourseCount = countCoursesWithoutTeacherMapping(schedulingTasks);
             Long runLogId = saveExecuteLog(term, semesterText,
                     executionResult.getTaskCount(),
                     executionResult.getScheduledTaskCount(),
                     executionResult.getUnscheduledTaskCount(),
                     duration,
-                    buildSchedulingSummaryMessage(executionResult),
+                    buildSchedulingSummaryMessage(executionResult, unmappedCourseCount),
                     executionResult.getUnscheduledTaskCount() > 0 ? "PARTIAL" : "SUCCESS");
             scheduleResultWriteService.replaceScheduleResults(term, semesterText, runLogId, schedulingTasks, executionResult.getAssignments());
             schScheduleRunDetailService.replaceRunDetails(runLogId, executionResult.getUnscheduledTasks());
 
-            Map<String, Object> schedulingSummary = buildSchedulingSummary(runLogId, executionResult, runtimeContext);
+            Map<String, Object> schedulingSummary = buildSchedulingSummary(runLogId, executionResult,
+                    runtimeContext, unmappedCourseCount);
             return buildSchedulingSuccessResponse(duration, executionResult.getAssignments().size(), schedulingSummary);
         } catch (BusinessException exception) {
             throw exception;
@@ -175,7 +181,8 @@ public class ClassTaskServiceImpl implements ClassTaskService {
 
     private Map<String, Object> buildSchedulingSummary(Long runLogId,
                                                        SchedulingExecutionResult executionResult,
-                                                       SchedulingRuntimeContext runtimeContext) {
+                                                       SchedulingRuntimeContext runtimeContext,
+                                                       long unmappedCourseCount) {
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("runLogId", runLogId);
         summary.put("taskCount", executionResult.getTaskCount());
@@ -188,17 +195,94 @@ public class ClassTaskServiceImpl implements ClassTaskService {
         summary.put("effectiveScheduleRuleName", runtimeContext.scheduleRuleName());
         summary.put("effectiveTimeSlotCount", runtimeContext.availableClassTimes().size());
         summary.put("timeSlotConfigApplied", runtimeContext.configApplied());
+        summary.put("unmappedCourseCount", unmappedCourseCount);
         return summary;
     }
 
-    private String buildSchedulingSummaryMessage(SchedulingExecutionResult executionResult) {
-        if (executionResult.getUnscheduledTaskCount() != null && executionResult.getUnscheduledTaskCount() > 0) {
-            return String.format("排课完成，%s 个任务未排成，生成 %s 条课表记录",
-                    executionResult.getUnscheduledTaskCount(),
-                    executionResult.getAssignments() == null ? 0 : executionResult.getAssignments().size());
-        }
-        return String.format("排课成功，生成 %s 条课表记录",
+    private String buildSchedulingSummaryMessage(SchedulingExecutionResult executionResult, long unmappedCourseCount) {
+        String base = executionResult.getUnscheduledTaskCount() != null && executionResult.getUnscheduledTaskCount() > 0
+                ? String.format("排课完成，%s 个任务未排成，生成 %s 条课表记录",
+                executionResult.getUnscheduledTaskCount(),
+                executionResult.getAssignments() == null ? 0 : executionResult.getAssignments().size())
+                : String.format("排课成功，生成 %s 条课表记录",
                 executionResult.getAssignments() == null ? 0 : executionResult.getAssignments().size());
+        if (unmappedCourseCount <= 0) {
+            return base;
+        }
+        return base + String.format("；%s 门课程未维护授课关系，相关任务未做资格校验", unmappedCourseCount);
+    }
+
+    /**
+     * 统计没有维护授课关系的课程数量（按课程编码去重），用于执行摘要提示。
+     */
+    private long countCoursesWithoutTeacherMapping(List<SchedulingTaskInput> tasks) {
+        if (tasks == null || tasks.isEmpty()) {
+            return 0;
+        }
+        return tasks.stream()
+                .filter(task -> task.getTeacherCourseEligible() == null)
+                .map(SchedulingTaskInput::getCourseNo)
+                .filter(Objects::nonNull)
+                .distinct()
+                .count();
+    }
+
+    /**
+     * 按课程维护的授课关系校验任务教师资格：课程已维护时命中为 true，未命中为 false；
+     * 课程未维护时为 null（不校验），避免历史数据一次性全部失败。
+     */
+    void enrichTeacherCourseEligibility(List<SchedulingTaskInput> tasks) {
+        if (tasks == null || tasks.isEmpty() || teacherCourseService == null
+                || resCourseService == null || resTeacherService == null) {
+            return;
+        }
+        List<String> courseCodes = tasks.stream()
+                .map(SchedulingTaskInput::getCourseNo)
+                .filter(Objects::nonNull).filter(code -> !code.isBlank())
+                .distinct().toList();
+        if (courseCodes.isEmpty()) {
+            return;
+        }
+        Map<String, Long> courseIdByCode = resCourseService.list(new LambdaQueryWrapper<ResCourse>()
+                        .eq(ResCourse::getDeleted, 0)
+                        .in(ResCourse::getCourseCode, courseCodes))
+                .stream()
+                .filter(Objects::nonNull)
+                .collect(Collectors.toMap(ResCourse::getCourseCode, ResCourse::getId, (left, right) -> left));
+        List<Long> courseIds = courseIdByCode.values().stream().distinct().toList();
+        if (courseIds.isEmpty()) {
+            return;
+        }
+        Map<Long, List<Long>> teacherIdsByCourse = teacherCourseService.list(
+                        new LambdaQueryWrapper<ResTeacherCourse>()
+                                .eq(ResTeacherCourse::getDeleted, 0)
+                                .in(ResTeacherCourse::getCourseId, courseIds))
+                .stream()
+                .filter(Objects::nonNull)
+                .collect(Collectors.groupingBy(ResTeacherCourse::getCourseId,
+                        Collectors.mapping(ResTeacherCourse::getTeacherId, Collectors.toList())));
+        Map<Long, String> teacherCodeById = teacherIdsByCourse.values().stream()
+                .flatMap(List::stream).distinct().toList().isEmpty()
+                ? Map.of()
+                : resTeacherService.listByIds(teacherIdsByCourse.values().stream()
+                        .flatMap(List::stream).distinct().toList()).stream()
+                .filter(Objects::nonNull)
+                .collect(Collectors.toMap(ResTeacher::getId, ResTeacher::getTeacherCode, (left, right) -> left));
+        tasks.forEach(task -> {
+            Long courseId = courseIdByCode.get(task.getCourseNo());
+            List<Long> teacherIds = courseId == null ? null : teacherIdsByCourse.get(courseId);
+            if (teacherIds == null || teacherIds.isEmpty()) {
+                task.setTeacherCourseEligible(null);
+                return;
+            }
+            String teacherCode = teacherIds.stream()
+                    .map(teacherCodeById::get)
+                    .filter(Objects::nonNull)
+                    .filter(code -> code.equals(task.getTeacherNo()))
+                    .findFirst()
+                    .orElse(null);
+            task.setTeacherCourseEligible(teacherCode != null);
+        });
     }
 
     private List<SchedulingTask> buildEngineTasks(List<SchedulingTaskInput> schedulingTasks) {
@@ -227,6 +311,7 @@ public class ClassTaskServiceImpl implements ClassTaskService {
                         .classForbiddenTimeSlots(task.getClassForbiddenTimeSlots())
                         .teacherMaxDayHours(task.getMaxDayHours())
                         .teacherMaxWeekHours(task.getMaxWeekHours())
+                        .teacherCourseEligible(task.getTeacherCourseEligible())
                         .needSpecialRoom(task.getNeedSpecialRoom() != null && task.getNeedSpecialRoom() == 1)
                         .requiredRoomType(resolveRequiredRoomType(task))
                         .fixedRoomId(task.getFixedRoomId())
@@ -311,6 +396,7 @@ public class ClassTaskServiceImpl implements ClassTaskService {
                     .toList();
             enrichCourseRoomRequirements(tasks);
             enrichTeacherHourLimits(tasks);
+            enrichTeacherCourseEligibility(tasks);
             enrichClassForbiddenTimeSlots(tasks);
             return tasks;
         }

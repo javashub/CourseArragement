@@ -101,6 +101,24 @@ const routes = [
         }
       },
       {
+        path: 'base-data/teacher-courses',
+        name: 'TeacherCoursePage',
+        component: () => import('@/views/base/TeacherCourseView.vue'),
+        meta: {
+          title: '授课关系',
+          permission: 'page:teacher-course:view'
+        }
+      },
+      {
+        path: 'base-data/buildings',
+        name: 'BuildingPage',
+        component: () => import('@/views/base/BuildingView.vue'),
+        meta: {
+          title: '教学楼',
+          permission: 'page:building:view'
+        }
+      },
+      {
         path: 'base-data/classrooms',
         name: 'ClassroomManagePage',
         component: BaseDataView,

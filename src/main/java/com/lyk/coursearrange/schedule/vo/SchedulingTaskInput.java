@@ -43,6 +43,11 @@ public class SchedulingTaskInput implements Serializable {
     private Integer needSpecialRoom;
     private String roomType;
     private Integer maxWeekHours;
+
+    /**
+     * 教师是否具备该课程授课资格；null 表示课程未维护授课关系，不校验。
+     */
+    private Boolean teacherCourseEligible;
     private Integer maxDayHours;
     private List<String> teacherForbiddenTimeSlots;
     private List<String> classForbiddenTimeSlots;
