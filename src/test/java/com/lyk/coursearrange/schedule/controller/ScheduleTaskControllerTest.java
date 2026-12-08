@@ -7,10 +7,12 @@ import com.lyk.coursearrange.common.ServerResponse;
 import com.lyk.coursearrange.common.exception.BusinessException;
 import com.lyk.coursearrange.entity.request.ClassTaskDTO;
 import com.lyk.coursearrange.resource.entity.ResTeacher;
+import com.lyk.coursearrange.resource.service.ResClassroomService;
 import com.lyk.coursearrange.resource.service.ResTeacherService;
 import com.lyk.coursearrange.organization.entity.OrgTerm;
 import com.lyk.coursearrange.organization.service.OrgTermService;
 import com.lyk.coursearrange.schedule.service.AdminClassService;
+import com.lyk.coursearrange.resource.entity.ResClassroom;
 import com.lyk.coursearrange.schedule.entity.SchTask;
 import com.lyk.coursearrange.schedule.service.SchTaskService;
 import com.lyk.coursearrange.schedule.vo.AdminClassVO;
@@ -55,9 +57,46 @@ class ScheduleTaskControllerTest {
     @Mock
     private OrgTermService orgTermService;
 
+    @Mock
+    private ResClassroomService resClassroomService;
+
     private ScheduleTaskController newController() {
         return new ScheduleTaskController(classTaskService, schTaskService, scheduleConfigFacadeService,
-                resTeacherService, adminClassService, orgTermService);
+                resTeacherService, adminClassService, orgTermService, resClassroomService);
+    }
+
+    @Test
+    void save_shouldRejectFixedRoomTaskWithoutRoom() {
+        ScheduleTaskController controller = newController();
+        ClassTaskDTO request = new ClassTaskDTO();
+        request.setSemester("2026-2027-1");
+        request.setClassNo("AC-1");
+        request.setCourseNo("C1");
+        request.setTeacherNo("T1");
+        request.setNeedFixedRoom(1);
+
+        assertThrows(BusinessException.class, () -> controller.save(request));
+    }
+
+    @Test
+    void save_shouldRejectWhenFixedRoomSeatsLessThanStudents() {
+        ScheduleTaskController controller = newController();
+        ClassTaskDTO request = new ClassTaskDTO();
+        request.setSemester("2026-2027-1");
+        request.setClassNo("AC-1");
+        request.setCourseNo("C1");
+        request.setTeacherNo("T1");
+        request.setStudentNum(60);
+        request.setNeedFixedRoom(1);
+        request.setFixedRoomId(9L);
+        ResClassroom room = new ResClassroom();
+        room.setId(9L);
+        room.setStatus(1);
+        room.setSeatCount(40);
+        when(resClassroomService.getById(9L)).thenReturn(room);
+
+        BusinessException error = assertThrows(BusinessException.class, () -> controller.save(request));
+        assertTrue(error.getMessage().contains("座位数"));
     }
 
     @Test

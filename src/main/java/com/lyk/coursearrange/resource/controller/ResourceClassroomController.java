@@ -31,6 +31,11 @@ public class ResourceClassroomController {
         this.writeService = writeService;
     }
 
+    @GetMapping("/options")
+    public ServerResponse<?> options() {
+        return ServerResponse.ofSuccess(readService.listClassroomOptions());
+    }
+
     @GetMapping("/page")
     public ServerResponse<?> page(@Validated @ModelAttribute ResourceClassroomPageQuery query) {
         return ServerResponse.ofSuccess(readService.pageClassrooms(query));

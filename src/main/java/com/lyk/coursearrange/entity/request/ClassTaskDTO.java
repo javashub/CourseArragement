@@ -100,4 +100,14 @@ public class ClassTaskDTO implements Serializable {
      * 固定时间的话时间是什么时候
      */
     private String classTime;
+
+    /**
+     * 是否固定教室：1 固定、0 不固定。
+     */
+    private Integer needFixedRoom;
+
+    /**
+     * 固定教室主键，needFixedRoom=1 时必填。
+     */
+    private Long fixedRoomId;
 }

@@ -9,7 +9,9 @@ import com.lyk.coursearrange.common.exception.BusinessException;
 import com.lyk.coursearrange.entity.request.ClassTaskDTO;
 import com.lyk.coursearrange.organization.entity.OrgTerm;
 import com.lyk.coursearrange.organization.service.OrgTermService;
+import com.lyk.coursearrange.resource.entity.ResClassroom;
 import com.lyk.coursearrange.resource.entity.ResTeacher;
+import com.lyk.coursearrange.resource.service.ResClassroomService;
 import com.lyk.coursearrange.resource.service.ResTeacherService;
 import com.lyk.coursearrange.resource.util.ClassForbiddenTimeSlotUtils;
 import com.lyk.coursearrange.resource.util.TeacherForbiddenTimeSlotUtils;
@@ -57,19 +59,22 @@ public class ScheduleTaskController {
     private final ResTeacherService resTeacherService;
     private final AdminClassService adminClassService;
     private final OrgTermService orgTermService;
+    private final ResClassroomService resClassroomService;
 
     public ScheduleTaskController(ClassTaskService classTaskService,
                                   SchTaskService schTaskService,
                                   ScheduleConfigFacadeService scheduleConfigFacadeService,
                                   ResTeacherService resTeacherService,
                                   AdminClassService adminClassService,
-                                  OrgTermService orgTermService) {
+                                  OrgTermService orgTermService,
+                                  ResClassroomService resClassroomService) {
         this.classTaskService = classTaskService;
         this.schTaskService = schTaskService;
         this.scheduleConfigFacadeService = scheduleConfigFacadeService;
         this.resTeacherService = resTeacherService;
         this.adminClassService = adminClassService;
         this.orgTermService = orgTermService;
+        this.resClassroomService = resClassroomService;
     }
 
     @GetMapping("/page")
@@ -94,6 +99,7 @@ public class ScheduleTaskController {
         validateContinuousConstraint(request);
         validateTeacherForbiddenConstraint(request);
         validateClassForbiddenConstraint(request);
+        validateFixedRoom(request);
         SchTask standardTask = buildStandardTask(request, new SchTask());
         if (!schTaskService.save(standardTask)) {
             throw new BusinessException(ResultCode.SYSTEM_ERROR, "添加课程任务失败");
@@ -114,6 +120,7 @@ public class ScheduleTaskController {
         validateContinuousConstraint(request);
         validateTeacherForbiddenConstraint(request);
         validateClassForbiddenConstraint(request);
+        validateFixedRoom(request);
         SchTask standardTask = buildStandardTask(request, existingTask);
         standardTask.setId(id);
         if (!schTaskService.updateById(standardTask)) {
@@ -418,6 +425,37 @@ public class ScheduleTaskController {
         return term == null ? "" : term.getSemesterText();
     }
 
+    /**
+     * 校验固定教室：开启固定教室时教室必须存在且启用，座位要能容纳任务人数。
+     *
+     * @param request 任务请求
+     */
+    private void validateFixedRoom(ClassTaskDTO request) {
+        int needFixedRoom = request.getNeedFixedRoom() != null && request.getNeedFixedRoom() == 1 ? 1 : 0;
+        if (needFixedRoom == 0) {
+            return;
+        }
+        if (request.getFixedRoomId() == null || request.getFixedRoomId() <= 0) {
+            throw new BusinessException(ResultCode.BUSINESS_ERROR, "固定教室任务必须选择教室");
+        }
+        if (resClassroomService == null) {
+            return;
+        }
+        ResClassroom classroom = resClassroomService.getById(request.getFixedRoomId());
+        if (classroom == null || (classroom.getDeleted() != null && classroom.getDeleted() == 1)) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "固定教室不存在");
+        }
+        if (classroom.getStatus() != null && classroom.getStatus() != 1) {
+            throw new BusinessException(ResultCode.BUSINESS_ERROR, "固定教室已停用，不能用于排课");
+        }
+        int students = request.getStudentNum() == null ? 0 : request.getStudentNum();
+        int seats = classroom.getSeatCount() == null ? 0 : classroom.getSeatCount();
+        if (students > 0 && seats > 0 && seats < students) {
+            throw new BusinessException(ResultCode.BUSINESS_ERROR,
+                    String.format("固定教室座位数 %s 小于上课人数 %s", seats, students));
+        }
+    }
+
     private SchTask buildStandardTask(ClassTaskDTO request, SchTask task) {
         int needContinuous = request.getNeedContinuous() != null && request.getNeedContinuous() == 1 ? 1 : 0;
         int continuousSize = needContinuous == 1
@@ -438,7 +476,8 @@ public class ScheduleTaskController {
                 : request.getWeeksNumber() * request.getWeeksSum());
         task.setNeedContinuous(needContinuous);
         task.setContinuousSize(continuousSize);
-        task.setNeedFixedRoom(0);
+        task.setNeedFixedRoom(request.getNeedFixedRoom() != null && request.getNeedFixedRoom() == 1 ? 1 : 0);
+        task.setFixedRoomId(task.getNeedFixedRoom() == 1 ? request.getFixedRoomId() : null);
         task.setNeedFixedTime("1".equals(request.getIsFix()) ? 1 : 0);
         task.setFixedWeekdayNo(ScheduleTaskMetaUtils.resolveWeekdayNo(request.getClassTime()));
         task.setFixedPeriodNo(ScheduleTaskMetaUtils.resolvePeriodNo(request.getClassTime()));

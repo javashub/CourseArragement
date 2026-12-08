@@ -533,6 +533,30 @@
               <el-input v-model="taskForm.classTime" placeholder="例如 01、13；选填" />
             </el-form-item>
           </div>
+          <div class="form-grid compact-form-grid--two">
+            <el-form-item label="是否固定教室">
+              <el-radio-group v-model="taskForm.needFixedRoom">
+                <el-radio :value="0">否</el-radio>
+                <el-radio :value="1">是</el-radio>
+              </el-radio-group>
+            </el-form-item>
+            <el-form-item label="固定教室">
+              <el-select
+                v-model="taskForm.fixedRoomId"
+                clearable
+                filterable
+                :disabled="taskForm.needFixedRoom !== 1"
+                placeholder="选择固定教室"
+              >
+                <el-option
+                  v-for="room in classroomOptions"
+                  :key="room.id"
+                  :label="`${room.classroomCode} ${room.classroomName}（${room.seatCount}座）`"
+                  :value="room.id"
+                />
+              </el-select>
+            </el-form-item>
+          </div>
           <div class="validation-preview">
             <el-tag :type="formValidation.isValid ? 'success' : 'warning'" effect="plain">
               {{ formValidation.isValid ? '当前表单可提交' : '当前表单存在待处理项' }}
@@ -602,7 +626,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import PageHeader from '@/components/PageHeader.vue';
 import { fetchTermList } from '@/api/modules/system';
 import { useAcademicPeriodStore } from '@/stores/academicPeriod';
-import { fetchCoursePage, fetchTeacherPage } from '@/api/modules/base';
+import { fetchClassroomOptions, fetchCoursePage, fetchTeacherPage } from '@/api/modules/base';
 import { getErrorMessage } from '@/utils/http';
 import { fetchScheduleConfig } from '@/api/modules/system';
 import { formatDuration } from './coursePlanHelpers';
@@ -665,6 +689,8 @@ const taskState = reactive({
 });
 
 const taskForm = ref(createTaskForm());
+// 固定教室下拉的可选教室（仅启用中教室）
+const classroomOptions = ref([]);
 
 const latestExecutionSummary = computed(() => {
   if (latestArrangeSummary.value) {
@@ -768,6 +794,10 @@ const formValidation = computed(() => {
     messages.push('周学时必须大于 0');
   } else if (taskForm.value.weeksNumber % 2 !== 0) {
     messages.push('当前建议优先使用偶数周学时');
+  }
+  if (taskForm.value.needFixedRoom === 1 && !taskForm.value.fixedRoomId) {
+    ElMessage.warning('固定教室任务必须选择教室');
+    return;
   }
   if (taskForm.value.isFix === '1') {
     if (!taskForm.value.classTime?.trim()) {
@@ -898,7 +928,9 @@ function createTaskForm() {
     needContinuous: 0,
     continuousSize: 2,
     isFix: '0',
-    classTime: ''
+    classTime: '',
+    needFixedRoom: 0,
+    fixedRoomId: null
   };
 }
 
@@ -1061,7 +1093,18 @@ async function handleSemesterChange() {
 
 function openTaskDialog() {
   taskForm.value = createTaskForm();
+  loadClassroomOptions();
   taskDialogVisible.value = true;
+}
+
+/** 加载启用中的教室选项，供固定教室下拉使用。 */
+async function loadClassroomOptions() {
+  try {
+    const response = await fetchClassroomOptions();
+    classroomOptions.value = response.data || [];
+  } catch (error) {
+    classroomOptions.value = [];
+  }
 }
 
 async function handleTemplateDownload() {
@@ -1191,6 +1234,10 @@ async function submitTask() {
       return;
     }
   }
+  if (taskForm.value.needFixedRoom === 1 && !taskForm.value.fixedRoomId) {
+    ElMessage.warning('固定教室任务必须选择教室');
+    return;
+  }
   if (taskForm.value.isFix === '1') {
     if (!fixedTime) {
       ElMessage.warning('固定排课时必须填写固定时间');
@@ -1224,7 +1271,9 @@ async function submitTask() {
       teacherName,
       needContinuous: taskForm.value.needContinuous === 1 ? 1 : 0,
       continuousSize: taskForm.value.needContinuous === 1 ? Math.max(2, Number(taskForm.value.continuousSize || 2)) : 1,
-      classTime: fixedTime || ''
+      classTime: fixedTime || '',
+      needFixedRoom: taskForm.value.needFixedRoom === 1 ? 1 : 0,
+      fixedRoomId: taskForm.value.needFixedRoom === 1 ? taskForm.value.fixedRoomId : null
     });
     ElMessage.success('排课任务创建成功');
     taskDialogVisible.value = false;

@@ -7,6 +7,7 @@ import com.lyk.coursearrange.common.enums.ResultCode;
 import com.lyk.coursearrange.common.exception.BusinessException;
 import com.lyk.coursearrange.common.util.PageUtils;
 import com.lyk.coursearrange.resource.entity.ResBuilding;
+import com.lyk.coursearrange.resource.entity.ResClassroom;
 import com.lyk.coursearrange.resource.entity.ResCourse;
 import com.lyk.coursearrange.resource.entity.ResStudent;
 import com.lyk.coursearrange.resource.entity.ResTeacher;
@@ -21,6 +22,7 @@ import com.lyk.coursearrange.resource.service.ResCourseService;
 import com.lyk.coursearrange.resource.service.ResStudentService;
 import com.lyk.coursearrange.resource.service.ResTeacherService;
 import com.lyk.coursearrange.resource.vo.ResourceBuildingOptionVO;
+import com.lyk.coursearrange.resource.vo.ResourceClassroomOptionVO;
 import com.lyk.coursearrange.resource.vo.ResourceClassroomPageVO;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
@@ -182,6 +184,23 @@ public class BaseResourceReadServiceImpl implements BaseResourceReadService {
             vo.setId(item.getId());
             vo.setBuildingCode(item.getBuildingCode());
             vo.setBuildingName(item.getBuildingName());
+            return vo;
+        }).toList();
+    }
+
+    @Override
+    public List<ResourceClassroomOptionVO> listClassroomOptions() {
+        LambdaQueryWrapper<ResClassroom> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(ResClassroom::getDeleted, 0)
+                .eq(ResClassroom::getStatus, 1)
+                .orderByAsc(ResClassroom::getClassroomCode);
+        return classroomMapper.selectList(wrapper).stream().map(item -> {
+            ResourceClassroomOptionVO vo = new ResourceClassroomOptionVO();
+            vo.setId(item.getId());
+            vo.setClassroomCode(item.getClassroomCode());
+            vo.setClassroomName(item.getClassroomName());
+            vo.setRoomType(item.getRoomType());
+            vo.setSeatCount(item.getSeatCount());
             return vo;
         }).toList();
     }

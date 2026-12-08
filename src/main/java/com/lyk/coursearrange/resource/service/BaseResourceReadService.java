@@ -9,6 +9,7 @@ import com.lyk.coursearrange.resource.query.ResourceCoursePageQuery;
 import com.lyk.coursearrange.resource.query.ResourceStudentPageQuery;
 import com.lyk.coursearrange.resource.query.ResourceTeacherPageQuery;
 import com.lyk.coursearrange.resource.vo.ResourceBuildingOptionVO;
+import com.lyk.coursearrange.resource.vo.ResourceClassroomOptionVO;
 import com.lyk.coursearrange.resource.vo.ResourceClassroomPageVO;
 
 import java.util.List;
@@ -39,6 +40,13 @@ public interface BaseResourceReadService {
     List<ResourceBuildingOptionVO> listBuildingOptions();
 
     PageResponse<ResourceClassroomPageVO> pageClassrooms(ResourceClassroomPageQuery query);
+
+    /**
+     * 查询启用中的教室选项。
+     *
+     * @return 教室下拉选项
+     */
+    List<ResourceClassroomOptionVO> listClassroomOptions();
 
     ResourceClassroomPageVO getClassroomDetail(Long id);
 }

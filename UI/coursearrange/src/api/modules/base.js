@@ -271,6 +271,13 @@ export function fetchNextCourseNo() {
   return request.get('/resources/courses/next-code');
 }
 
+export function fetchClassroomOptions() {
+  return request.get('/resources/classrooms/options').then((response) => ({
+    ...response,
+    data: response.data || []
+  }));
+}
+
 export function fetchClassroomPage(page = 1, limit = 10, params = {}) {
   return request.get('/resources/classrooms/page', {
     params: { pageNum: page, pageSize: limit, ...params }

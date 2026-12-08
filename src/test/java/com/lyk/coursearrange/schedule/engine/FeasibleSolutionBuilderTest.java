@@ -19,6 +19,50 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FeasibleSolutionBuilderTest {
 
+    @Test
+    void build_shouldOnlyUseFixedRoomForFixedRoomTask() {
+        SchedulingTask task = SchedulingTask.builder()
+                .taskId(21L)
+                .taskCode("TK-21")
+                .classNo("C21")
+                .courseNo("K21")
+                .teacherNo("T21")
+                .weekHours(1)
+                .fixedRoomId(2L)
+                .build();
+        SchedulingEngineRequest request = SchedulingEngineRequest.builder()
+                .timeSlotCodes(List.of("0101", "0102"))
+                .tasks(List.of(task))
+                .classrooms(List.of(normalRoom(1L, "A101"), normalRoom(2L, "A102")))
+                .build();
+
+        SchedulingExecutionResult result = builder.build(request);
+
+        assertEquals(1, result.getAssignments().size());
+        assertEquals("A102", result.getAssignments().get(0).getClassroomCode());
+    }
+
+    @Test
+    void build_shouldFailWhenFixedRoomIsOccupied() {
+        SchedulingTask first = SchedulingTask.builder()
+                .taskId(22L).taskCode("TK-22").classNo("C22").courseNo("K22").teacherNo("T22")
+                .weekHours(1).fixedTime(true).fixedTimeSlots(List.of("0101")).fixedRoomId(2L).build();
+        SchedulingTask second = SchedulingTask.builder()
+                .taskId(23L).taskCode("TK-23").classNo("C23").courseNo("K23").teacherNo("T23")
+                .weekHours(1).fixedTime(true).fixedTimeSlots(List.of("0101")).fixedRoomId(2L).build();
+        SchedulingEngineRequest request = SchedulingEngineRequest.builder()
+                .timeSlotCodes(List.of("0101"))
+                .tasks(List.of(first, second))
+                .classrooms(List.of(normalRoom(2L, "A102")))
+                .build();
+
+        SchedulingExecutionResult result = builder.build(request);
+
+        assertEquals(1, result.getAssignments().size());
+        assertEquals(1, result.getUnscheduledTasks().size());
+        assertEquals("FIXED_ROOM_UNAVAILABLE", result.getUnscheduledTasks().get(0).getReasonCode());
+    }
+
     private final FeasibleSolutionBuilder builder = new FeasibleSolutionBuilder(
             new SchedulingConstraintEvaluator(),
             new SchedulingFailureReporter()
@@ -433,8 +477,12 @@ class FeasibleSolutionBuilderTest {
     }
 
     private SchedulingClassroom normalRoom(String classroomCode) {
+        return normalRoom(11L, classroomCode);
+    }
+
+    private SchedulingClassroom normalRoom(Long classroomId, String classroomCode) {
         return SchedulingClassroom.builder()
-                .classroomId(11L)
+                .classroomId(classroomId)
                 .classroomCode(classroomCode)
                 .roomType("NORMAL")
                 .seatCount(48)
