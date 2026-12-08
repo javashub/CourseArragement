@@ -226,6 +226,7 @@ public class ClassTaskServiceImpl implements ClassTaskService {
                         .teacherForbiddenTimeSlots(task.getTeacherForbiddenTimeSlots())
                         .classForbiddenTimeSlots(task.getClassForbiddenTimeSlots())
                         .teacherMaxDayHours(task.getMaxDayHours())
+                        .teacherMaxWeekHours(task.getMaxWeekHours())
                         .needSpecialRoom(task.getNeedSpecialRoom() != null && task.getNeedSpecialRoom() == 1)
                         .requiredRoomType(resolveRequiredRoomType(task))
                         .fixedRoomId(task.getFixedRoomId())

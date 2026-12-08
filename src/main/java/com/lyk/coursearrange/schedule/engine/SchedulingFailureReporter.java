@@ -58,6 +58,9 @@ public class SchedulingFailureReporter {
                 SchedulingFailureCode.TEACHER_FORBIDDEN_TIME,
                 SchedulingFailureCode.CLASS_FORBIDDEN_TIME,
                 SchedulingFailureCode.TEACHER_DAY_HOUR_LIMIT,
+                SchedulingFailureCode.TEACHER_WEEK_HOUR_LIMIT,
+                SchedulingFailureCode.TEACHER_NOT_ELIGIBLE_FOR_COURSE,
+                SchedulingFailureCode.FIXED_ROOM_UNAVAILABLE,
                 SchedulingFailureCode.TEACHER_CONFLICT,
                 SchedulingFailureCode.CLASS_CONFLICT,
                 SchedulingFailureCode.CLASSROOM_CONFLICT,
@@ -78,6 +81,10 @@ public class SchedulingFailureReporter {
             case TEACHER_FORBIDDEN_TIME -> String.format("教师 %s 的禁排时间覆盖了当前可用时间片", task.getTeacherNo());
             case CLASS_FORBIDDEN_TIME -> String.format("班级 %s 的禁排时间覆盖了当前可用时间片", task.getClassNo());
             case TEACHER_DAY_HOUR_LIMIT -> String.format("教师 %s 已达到当日课时上限", task.getTeacherNo());
+            case TEACHER_WEEK_HOUR_LIMIT -> String.format("教师 %s 已达到每周课时上限", task.getTeacherNo());
+            case TEACHER_NOT_ELIGIBLE_FOR_COURSE -> String.format("教师 %s 不在课程 %s 的授课关系名单内",
+                    task.getTeacherNo(), task.getCourseNo());
+            case FIXED_ROOM_UNAVAILABLE -> String.format("任务 %s 的固定教室不可用或已被占用", task.getTaskCode());
             case TEACHER_CONFLICT -> String.format("教师 %s 在候选时间片存在冲突", task.getTeacherNo());
             case CLASS_CONFLICT -> String.format("班级 %s 在候选时间片存在冲突", task.getClassNo());
             case CLASSROOM_CONFLICT -> String.format("任务 %s 的候选教室在时间片内已被占用", task.getTaskCode());

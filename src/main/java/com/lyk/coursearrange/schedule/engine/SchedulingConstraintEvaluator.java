@@ -50,6 +50,12 @@ public class SchedulingConstraintEvaluator {
         if (exceedsTeacherDayLimit(task, slotCodes, state)) {
             failures.add(SchedulingFailureCode.TEACHER_DAY_HOUR_LIMIT);
         }
+        if (exceedsTeacherWeekLimit(task, slotCodes, state)) {
+            failures.add(SchedulingFailureCode.TEACHER_WEEK_HOUR_LIMIT);
+        }
+        if (Boolean.FALSE.equals(task.getTeacherCourseEligible())) {
+            failures.add(SchedulingFailureCode.TEACHER_NOT_ELIGIBLE_FOR_COURSE);
+        }
         if (classroom == null) {
             failures.add(resolveRoomFailure(task));
         } else {
@@ -57,7 +63,10 @@ public class SchedulingConstraintEvaluator {
                 failures.add(resolveRoomFailure(task));
             }
             if (hasClassroomConflict(classroom, slotCodes, state)) {
-                failures.add(SchedulingFailureCode.CLASSROOM_CONFLICT);
+                // 固定教室冲突单独归因，避免和普通「候选教室被占用」混淆
+                failures.add(task.getFixedRoomId() != null && task.getFixedRoomId() > 0
+                        ? SchedulingFailureCode.FIXED_ROOM_UNAVAILABLE
+                        : SchedulingFailureCode.CLASSROOM_CONFLICT);
             }
         }
         return new EvaluationResult(failures.isEmpty(), failures);
@@ -147,6 +156,23 @@ public class SchedulingConstraintEvaluator {
         return false;
     }
 
+    /**
+     * 教师每周课时上限：已排节次加上本次节次不得超过上限。
+     * 用周累计而不是任务总课时，能拦住「总量够但分多次排布过程中超限」的情况。
+     *
+     * @param task      待排任务
+     * @param slotCodes 候选时间片
+     * @param state     当前排课状态
+     * @return 是否超限
+     */
+    private boolean exceedsTeacherWeekLimit(SchedulingTask task, List<String> slotCodes, SchedulingState state) {
+        if (task.getTeacherMaxWeekHours() == null || task.getTeacherMaxWeekHours() <= 0) {
+            return false;
+        }
+        int existing = state.teacherWeekLoad(task.getTeacherNo());
+        return existing + slotCodes.size() > task.getTeacherMaxWeekHours();
+    }
+
     private boolean hasClassroomConflict(SchedulingClassroom classroom, List<String> slotCodes, SchedulingState state) {
         if (classroom.getClassroomCode() == null || classroom.getClassroomCode().isBlank()) {
             return false;
@@ -194,9 +220,13 @@ public class SchedulingConstraintEvaluator {
     }
 
     private SchedulingFailureCode resolveRoomFailure(SchedulingTask task) {
-        return task.isNeedSpecialRoom() || (task.getRequiredRoomType() != null && !task.getRequiredRoomType().isBlank())
-                ? SchedulingFailureCode.SPECIAL_ROOM_UNAVAILABLE
-                : SchedulingFailureCode.NO_AVAILABLE_TIME_SLOT;
+        if (task.getFixedRoomId() != null && task.getFixedRoomId() > 0) {
+            return SchedulingFailureCode.FIXED_ROOM_UNAVAILABLE;
+        }
+        if (task.isNeedSpecialRoom() || (task.getRequiredRoomType() != null && !task.getRequiredRoomType().isBlank())) {
+            return SchedulingFailureCode.SPECIAL_ROOM_UNAVAILABLE;
+        }
+        return SchedulingFailureCode.NO_AVAILABLE_TIME_SLOT;
     }
 
     private int safeStudentCount(SchedulingTask task) {
@@ -238,6 +268,7 @@ public class SchedulingConstraintEvaluator {
         private final Set<String> teacherSlots = new LinkedHashSet<>();
         private final Set<String> classroomSlots = new LinkedHashSet<>();
         private final Map<String, Integer> teacherDayLoads = new java.util.HashMap<>();
+        private final Map<String, Integer> teacherWeekLoads = new java.util.HashMap<>();
         private final Map<String, Integer> classDayLoads = new java.util.HashMap<>();
 
         void reserve(SchedulingTask task, SchedulingClassroom classroom, List<String> slotCodes, SchedulingConstraintEvaluator evaluator) {
@@ -252,6 +283,7 @@ public class SchedulingConstraintEvaluator {
                 teacherDayLoads.put(teacherDayKey, teacherDayLoads.getOrDefault(teacherDayKey, 0) + 1);
                 String classDayKey = task.getClassNo() + "::" + weekday;
                 classDayLoads.put(classDayKey, classDayLoads.getOrDefault(classDayKey, 0) + 1);
+                teacherWeekLoads.merge(task.getTeacherNo(), 1, Integer::sum);
             }
         }
 
@@ -277,7 +309,17 @@ public class SchedulingConstraintEvaluator {
                 } else {
                     classDayLoads.put(classDayKey, classCurrent - 1);
                 }
+                int weekCurrent = teacherWeekLoads.getOrDefault(task.getTeacherNo(), 0);
+                if (weekCurrent <= 1) {
+                    teacherWeekLoads.remove(task.getTeacherNo());
+                } else {
+                    teacherWeekLoads.put(task.getTeacherNo(), weekCurrent - 1);
+                }
             }
+        }
+
+        int teacherWeekLoad(String teacherNo) {
+            return teacherWeekLoads.getOrDefault(teacherNo, 0);
         }
 
         boolean classBusy(String classNo, String slotCode) {

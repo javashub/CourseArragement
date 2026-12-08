@@ -54,6 +54,16 @@ public class SchedulingTask {
 
     private Integer teacherMaxDayHours;
 
+    /**
+     * 教师每周最大课时，null 或 0 表示不限制。
+     */
+    private Integer teacherMaxWeekHours;
+
+    /**
+     * 教师是否具备该课程授课资格，null 表示该课程未维护授课关系、不做校验。
+     */
+    private Boolean teacherCourseEligible;
+
     private boolean needSpecialRoom;
 
     private String requiredRoomType;

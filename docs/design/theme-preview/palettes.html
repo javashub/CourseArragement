@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>主题配色候选</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    padding: 30px 34px 34px;
+    background: #eef2f7;
+    color: #0f172a;
+    font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC', 'Noto Sans SC', sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  h1 { font-size: 20px; font-weight: 600; letter-spacing: 0; }
+  .sub { margin-top: 5px; color: #64748b; font-size: 12.5px; }
+  .board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 20px; }
+  .card {
+    overflow: hidden;
+    border: 1px solid #dbe3ee;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 12px 30px rgb(15 23 42 / 7%);
+  }
+  .card__head { padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
+  .card__title { font-size: 16px; font-weight: 600; }
+  .card__en { margin-left: 6px; color: var(--muted); font-size: 10.5px; font-weight: 500; letter-spacing: 0.02em; }
+  .card__desc { margin-top: 5px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+  .swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 12px 18px 16px; border-bottom: 1px solid var(--line); }
+  .swatch { min-width: 0; }
+  .swatch i { display: block; height: 30px; border: 1px solid rgb(15 23 42 / 8%); border-radius: 8px; }
+  .swatch span { display: block; margin-top: 5px; color: var(--muted); font-size: 9.5px; }
+  .preview { display: flex; height: 242px; }
+  .side { display: flex; flex: 0 0 64px; flex-direction: column; gap: 7px; padding: 11px 9px; background: var(--sider); }
+  .brand { width: 18px; height: 18px; margin-bottom: 5px; border-radius: 5px; background: var(--grad); box-shadow: 0 4px 10px rgb(0 0 0 / 22%); }
+  .nav { width: 100%; height: 6px; border-radius: 3px; background: rgb(255 255 255 / 20%); }
+  .nav.on { width: 82%; background: var(--grad); }
+  .main { flex: 1; min-width: 0; padding: 10px; background: var(--bg); }
+  .top { display: flex; align-items: center; gap: 6px; height: 25px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  .logo { width: 10px; height: 10px; border-radius: 3px; background: var(--grad); }
+  .tab { width: 26px; height: 6px; border-radius: 3px; background: var(--line); }
+  .btn { width: 34px; height: 12px; margin-left: auto; border-radius: 6px; background: var(--grad); }
+  .panel { margin-top: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .th { width: 100%; height: 6px; margin-bottom: 7px; border-radius: 3px; background: var(--line); }
+  .tr { display: flex; gap: 6px; margin-bottom: 6px; }
+  .cell { height: 7px; flex: 1; border-radius: 3px; background: #edf2f8; }
+  .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+  .chip { position: relative; height: 30px; overflow: hidden; border-radius: 6px; background: var(--chip-bg); }
+  .chip::before { position: absolute; top: 0; bottom: 0; left: 0; width: 3px; background: var(--chip-accent); content: ''; }
+  .chip b { position: absolute; top: 7px; left: 8px; color: var(--chip-text); font-size: 8.5px; font-weight: 700; }
+  .chip s { position: absolute; bottom: 6px; left: 8px; width: 34px; height: 4px; border-radius: 2px; background: rgb(15 23 42 / 12%); text-decoration: none; }
+  .foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+  .dotline { display: inline-flex; align-items: center; gap: 5px; }
+  .dotline i { width: 6px; height: 6px; border-radius: 50%; background: var(--grad); }
+
+  .t-graphite { --brand: #2563eb; --brand2: #0ea5e9; --grad: linear-gradient(135deg, #2563eb, #0ea5e9); --ink: #0f172a; --muted: #64748b; --bg: #f4f6fa; --line: #e2e8f0; --sider: linear-gradient(180deg, #0f172a, #1e293b); }
+  .t-indigo { --brand: #4f46e5; --brand2: #7c3aed; --grad: linear-gradient(135deg, #4f46e5, #7c3aed); --ink: #1e1b4b; --muted: #6b7280; --bg: #f6f5fc; --line: #e7e4f7; --sider: linear-gradient(180deg, #1e1b4b, #312e81); }
+  .t-emerald { --brand: #0f766e; --brand2: #10b981; --grad: linear-gradient(135deg, #0f766e, #10b981); --ink: #0f2e2a; --muted: #5b7a73; --bg: #f2faf7; --line: #d9efe8; --sider: linear-gradient(180deg, #0b3b35, #115e56); }
+</style>
+</head>
+<body>
+  <h1>另外三套配色候选</h1>
+  <p class="sub">都沿用课表的冷白卡片、108px 网格与 12 色课程板，只替换品牌色、侧栏与底色；课表表格不变。</p>
+
+  <div class="board">
+    <section class="card t-graphite">
+      <div class="card__head">
+        <div class="card__title">石墨银蓝<span class="card__en">GRAPHITE</span></div>
+        <div class="card__desc">深石墨侧栏 + 天蓝强调。中性、耐看，课程彩色块最跳，适合长期盯表格。</div>
+      </div>
+      <div class="swatches">
+        <div class="swatch"><i style="background:#2563eb"></i><span>#2563EB</span></div>
+        <div class="swatch"><i style="background:#0ea5e9"></i><span>#0EA5E9</span></div>
+        <div class="swatch"><i style="background:#0f172a"></i><span>#0F172A</span></div>
+        <div class="swatch"><i style="background:#f4f6fa"></i><span>#F4F6FA</span></div>
+        <div class="swatch"><i style="background:#e2e8f0"></i><span>#E2E8F0</span></div>
+      </div>
+      <div class="preview">
+        <aside class="side"><div class="brand"></div><div class="nav on"></div><div class="nav"></div><div class="nav"></div><div class="nav"></div><div class="nav"></div></aside>
+        <div class="main">
+          <div class="top"><div class="logo"></div><div class="tab"></div><div class="tab"></div><div class="btn"></div></div>
+          <div class="panel"><div class="th"></div><div class="tr"><div class="cell"></div><div class="cell"></div><div class="cell"></div></div><div class="tr"><div class="cell"></div><div class="cell"></div><div class="cell"></div></div><div class="tr"><div class="cell"></div><div class="cell"></div><div class="cell"></div></div></div>
+          <div class="chips">
+            <div class="chip" style="--chip-bg:#eff6ff;--chip-accent:#3b82f6;--chip-text:#1e40af"><b>高等数学</b><s></s></div>
+            <div class="chip" style="--chip-bg:#f3e8ff;--chip-accent:#8b5cf6;--chip-text:#5b21b6"><b>数据结构</b><s></s></div>
+            <div class="chip" style="--chip-bg:#fef3c7;--chip-accent:#f59e0b;--chip-text:#92400e"><b>大学英语</b><s></s></div>
+          </div>
+        </div>
+      </div>
+      <div class="foot"><span class="dotline"><i></i>适合：数据密集、长时间使用</span><span>最稳</span></div>
+    </section>
+
+    <section class="card t-indigo">
+      <div class="card__head">
+        <div class="card__title">墨紫夜航<span class="card__en">INDIGO</span></div>
+        <div class="card__desc">深靛侧栏 + 紫罗兰渐变。和课表里的紫色课程卡同源，辨识度最高。</div>
+      </div>
+      <div class="swatches">
+        <div class="swatch"><i style="background:#4f46e5"></i><span>#4F46E5</span></div>
+        <div class="swatch"><i style="background:#7c3aed"></i><span>#7C3AED</span></div>
+        <div class="swatch"><i style="background:#1e1b4b"></i><span>#1E1B4B</span></div>
+        <div class="swatch"><i style="background:#f6f5fc"></i><span>#F6F5FC</span></div>
+        <div class="swatch"><i style="background:#e7e4f7"></i><span>#E7E4F7</span></div>
+      </div>
+      <div class="preview">
+        <aside class="side"><div class="brand"></div><div class="nav on"></div><div class="nav"></div><div class="nav"></div><div class="nav"></div><div class="nav"></div></aside>
+        <div class="main">
+          <div class="top"><div class="logo"></div><div class="tab"></div><div class="tab"></div><div class="btn"></div></div>
+          <div class="panel"><div class="th"></div><div class="tr"><div class="cell"></div><div class="cell"></div><div class="cell"></div></div><div class="tr"><div class="cell"></div><div class="cell"></div><div class="cell"></div></div><div class="tr"><div class="cell"></div><div class="cell"></div><div class="cell"></div></div></div>
+          <div class="chips">
+            <div class="chip" style="--chip-bg:#eff6ff;--chip-accent:#3b82f6;--chip-text:#1e40af"><b>高等数学</b><s></s></div>
+            <div class="chip" style="--chip-bg:#f3e8ff;--chip-accent:#8b5cf6;--chip-text:#5b21b6"><b>数据结构</b><s></s></div>
+            <div class="chip" style="--chip-bg:#fef3c7;--chip-accent:#f59e0b;--chip-text:#92400e"><b>大学英语</b><s></s></div>
+          </div>
+        </div>
+      </div>
+      <div class="foot"><span class="dotline"><i></i>适合：想要更强品牌记忆点</span><span>最有辨识度</span></div>
+    </section>
+
+    <section class="card t-emerald">
+      <div class="card__head">
+        <div class="card__title">松石苔绿<span class="card__en">EMERALD</span></div>
+        <div class="card__desc">墨绿侧栏 + 薄荷绿强调。安静、偏教学场景，和课表的绿色课程卡也不冲突。</div>
+      </div>
+      <div class="swatches">
+        <div class="swatch"><i style="background:#0f766e"></i><span>#0F766E</span></div>
+        <div class="swatch"><i style="background:#10b981"></i><span>#10B981</span></div>
+        <div class="swatch"><i style="background:#0f2e2a"></i><span>#0F2E2A</span></div>
+        <div class="swatch"><i style="background:#f2faf7"></i><span>#F2FAF7</span></div>
+        <div class="swatch"><i style="background:#d9efe8"></i><span>#D9EFE8</span></div>
+      </div>
+      <div class="preview">
+        <aside class="side"><div class="brand"></div><div class="nav on"></div><div class="nav"></div><div class="nav"></div><div class="nav"></div><div class="nav"></div></aside>
+        <div class="main">
+          <div class="top"><div class="logo"></div><div class="tab"></div><div class="tab"></div><div class="btn"></div></div>
+          <div class="panel"><div class="th"></div><div class="tr"><div class="cell"></div><div class="cell"></div><div class="cell"></div></div><div class="tr"><div class="cell"></div><div class="cell"></div><div class="cell"></div></div><div class="tr"><div class="cell"></div><div class="cell"></div><div class="cell"></div></div></div>
+          <div class="chips">
+            <div class="chip" style="--chip-bg:#eff6ff;--chip-accent:#3b82f6;--chip-text:#1e40af"><b>高等数学</b><s></s></div>
+            <div class="chip" style="--chip-bg:#f3e8ff;--chip-accent:#8b5cf6;--chip-text:#5b21b6"><b>数据结构</b><s></s></div>
+            <div class="chip" style="--chip-bg:#fef3c7;--chip-accent:#f59e0b;--chip-text:#92400e"><b>大学英语</b><s></s></div>
+          </div>
+        </div>
+      </div>
+      <div class="foot"><span class="dotline"><i></i>适合：轻松、低压迫感的教学产品</span><span>最安静</span></div>
+    </section>
+  </div>
+</body>
+</html>
