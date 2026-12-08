@@ -20,7 +20,12 @@ import com.lyk.coursearrange.resource.service.BaseResourceReadService;
 import com.lyk.coursearrange.resource.service.ResBuildingService;
 import com.lyk.coursearrange.resource.service.ResCourseService;
 import com.lyk.coursearrange.resource.service.ResStudentService;
+import com.lyk.coursearrange.organization.entity.OrgCampus;
+import com.lyk.coursearrange.organization.service.OrgCampusService;
+import com.lyk.coursearrange.resource.entity.ResBuilding;
+import com.lyk.coursearrange.resource.query.ResourceBuildingPageQuery;
 import com.lyk.coursearrange.resource.service.ResTeacherService;
+import com.lyk.coursearrange.resource.vo.ResourceBuildingPageVO;
 import com.lyk.coursearrange.resource.vo.ResourceBuildingOptionVO;
 import com.lyk.coursearrange.resource.vo.ResourceClassroomOptionVO;
 import com.lyk.coursearrange.resource.vo.ResourceClassroomPageVO;
@@ -28,6 +33,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 基础资源读取服务实现。
@@ -40,17 +46,20 @@ public class BaseResourceReadServiceImpl implements BaseResourceReadService {
     private final ResStudentService studentService;
     private final ResBuildingService buildingService;
     private final ResClassroomMapper classroomMapper;
+    private final OrgCampusService campusService;
 
     public BaseResourceReadServiceImpl(ResCourseService courseService,
                                        ResTeacherService teacherService,
                                        ResStudentService studentService,
                                        ResBuildingService buildingService,
-                                       ResClassroomMapper classroomMapper) {
+                                       ResClassroomMapper classroomMapper,
+                                       OrgCampusService campusService) {
         this.courseService = courseService;
         this.teacherService = teacherService;
         this.studentService = studentService;
         this.buildingService = buildingService;
         this.classroomMapper = classroomMapper;
+        this.campusService = campusService;
     }
 
     @Override
@@ -203,6 +212,50 @@ public class BaseResourceReadServiceImpl implements BaseResourceReadService {
             vo.setSeatCount(item.getSeatCount());
             return vo;
         }).toList();
+    }
+
+    @Override
+    public PageResponse<ResourceBuildingPageVO> pageBuildings(ResourceBuildingPageQuery query) {
+        Page<ResBuilding> page = new Page<>(query.getPageNum(), query.getPageSize());
+        LambdaQueryWrapper<ResBuilding> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(ResBuilding::getDeleted, 0)
+                .and(StringUtils.isNotBlank(query.getKeyword()), w -> w.like(ResBuilding::getBuildingCode, query.getKeyword())
+                        .or()
+                        .like(ResBuilding::getBuildingName, query.getKeyword()))
+                .eq(query.getCampusId() != null, ResBuilding::getCampusId, query.getCampusId())
+                .eq(query.getStatus() != null, ResBuilding::getStatus, query.getStatus())
+                .orderByAsc(ResBuilding::getBuildingCode);
+        Page<ResBuilding> result = buildingService.page(page, wrapper);
+        Map<Long, String> campusNames = new java.util.HashMap<>();
+        List<Long> campusIds = result.getRecords().stream()
+                .map(ResBuilding::getCampusId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        if (!campusIds.isEmpty() && campusService != null) {
+            campusService.listByIds(campusIds).forEach(campus ->
+                    campusNames.put(campus.getId(), campus.getCampusName()));
+        }
+        List<ResourceBuildingPageVO> records = result.getRecords().stream().map(item -> {
+            ResourceBuildingPageVO vo = new ResourceBuildingPageVO();
+            vo.setId(item.getId());
+            vo.setBuildingCode(item.getBuildingCode());
+            vo.setBuildingName(item.getBuildingName());
+            vo.setCampusId(item.getCampusId());
+            vo.setCampusName(item.getCampusId() == null ? null : campusNames.get(item.getCampusId()));
+            vo.setCollegeId(item.getCollegeId());
+            vo.setBuildingType(item.getBuildingType());
+            vo.setFloorCount(item.getFloorCount());
+            vo.setStatus(item.getStatus());
+            vo.setRemark(item.getRemark());
+            return vo;
+        }).toList();
+        return PageResponse.<ResourceBuildingPageVO>builder()
+                .pageNum(result.getCurrent())
+                .pageSize(result.getSize())
+                .total(result.getTotal())
+                .records(records)
+                .build();
     }
 
     @Override

@@ -9,6 +9,7 @@ import com.lyk.coursearrange.resource.entity.ResClassroom;
 import com.lyk.coursearrange.resource.entity.ResCourse;
 import com.lyk.coursearrange.resource.entity.ResStudent;
 import com.lyk.coursearrange.resource.entity.ResTeacher;
+import com.lyk.coursearrange.resource.request.ResourceBuildingSaveRequest;
 import com.lyk.coursearrange.resource.request.ResourceClassroomSaveRequest;
 import com.lyk.coursearrange.resource.request.ResourceCourseSaveRequest;
 import com.lyk.coursearrange.resource.request.ResourceStudentSaveRequest;
@@ -178,6 +179,53 @@ public class BaseResourceWriteServiceImpl implements BaseResourceWriteService {
         classroomService.saveOrUpdate(entity);
         log.info("保存资源教室成功，classroomCode={}, id={}", entity.getClassroomCode(), entity.getId());
         return readService.getClassroomDetail(entity.getId());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void saveBuilding(Long id, ResourceBuildingSaveRequest request) {
+        ResBuilding building = id == null ? new ResBuilding() : buildingService.getById(id);
+        if (building == null || (building.getDeleted() != null && building.getDeleted() == 1)) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "教学楼不存在");
+        }
+        ResBuilding sameCode = buildingService.getOne(new LambdaQueryWrapper<ResBuilding>()
+                .eq(ResBuilding::getDeleted, 0)
+                .eq(ResBuilding::getBuildingCode, request.getBuildingCode())
+                .last("limit 1"), false);
+        if (sameCode != null && !sameCode.getId().equals(building.getId())) {
+            throw new BusinessException(ResultCode.BUSINESS_ERROR, "教学楼编码已存在：" + request.getBuildingCode());
+        }
+        building.setBuildingCode(request.getBuildingCode());
+        building.setBuildingName(request.getBuildingName());
+        building.setCampusId(request.getCampusId());
+        building.setCollegeId(request.getCollegeId());
+        building.setBuildingType(request.getBuildingType());
+        building.setFloorCount(request.getFloorCount());
+        building.setStatus(request.getStatus() == null ? 1 : request.getStatus());
+        building.setRemark(request.getRemark());
+        if (id == null) {
+            buildingService.save(building);
+        } else {
+            buildingService.updateById(building);
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteBuilding(Long id) {
+        ResBuilding building = buildingService.getById(id);
+        if (building == null || (building.getDeleted() != null && building.getDeleted() == 1)) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "教学楼不存在");
+        }
+        Long classroomCount = classroomService.count(new LambdaQueryWrapper<ResClassroom>()
+                .eq(ResClassroom::getDeleted, 0)
+                .eq(ResClassroom::getBuildingId, id));
+        if (classroomCount != null && classroomCount > 0) {
+            throw new BusinessException(ResultCode.BUSINESS_ERROR,
+                    "该教学楼下还有 " + classroomCount + " 间教室，请先停用或迁移教室");
+        }
+        // 逻辑删除统一走 removeById，避免 updateById 绕过 @TableLogic
+        buildingService.removeById(id);
     }
 
     @Override
